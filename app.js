@@ -1,12 +1,12 @@
 /*!
- * Pipedream v2.5.1 — fly through a generative pen-and-ink machine in 3D
+ * Pipedream v2.5.2 — fly through a generative pen-and-ink machine in 3D
  * (tubes, cables, turned parts, starbursts and eyes that watch you). WebGL1, no dependencies.
  * Inspired by art by Shaun Ford, who made the original drawing.
  * MIT License — Copyright (c) 2026 Brad Stefanov (snicker02)
  */
 (function () {
   'use strict';
-  var VERSION = '2.5.1';
+  var VERSION = '2.5.2';
 
   /* ================= random ================= */
   var R = Math.random;
@@ -1707,6 +1707,7 @@
       return;
     }
     if (k === 'g') { setMode(S.mode === 'fly' ? 'glide' : 'fly'); return; }
+    if (k === 'm') { setSound(!kit.get('sound')); return; }
     if (k === 'enter' && pending && !(e.target && e.target.tagName === 'BUTTON')) { e.preventDefault(); applyPending(); }
   });
   document.addEventListener('keyup', function (e) { var k = e.key.toLowerCase(); keys[k] = false; if (k === 'shift') keys.shift = false; });
@@ -1862,7 +1863,7 @@
     app: 'Pipedream', version: VERSION, viewer: viewer,
     about: 'Fly through a generative machine: turned columns, tubes with couplings, coiled cables, teapots, rubber ducks, spinning gears, bells, light bulbs and eyes that turn to watch you. Every pipe and wire is plugged in at both ends. Every seed is a new machine. Inspired by art by Shaun Ford, who made the original pen-and-ink drawing. Record videos from Export.',
     credit: 'Inspired by art by Shaun Ford · Created with help from Claude AI',
-    keys: [['W A S D / arrows', 'Fly'], ['Space / C', 'Up / down'], ['Shift', 'Faster'], ['G', 'Glide / fly'], ['Enter', 'Apply pending changes']],
+    keys: [['W A S D / arrows', 'Fly'], ['Space / C', 'Up / down'], ['Shift', 'Faster'], ['G', 'Glide / fly'], ['M', 'Sound on / off'], ['Enter', 'Apply pending changes']],
     sections: [
       { id: 'machine', title: 'Machine', icon: 'shape', params: [
         { id: 'seed', label: 'Seed', value: 1977, min: 1, max: 99999, int: true, norand: true },
@@ -1978,14 +1979,26 @@
     onChange: function (id, v) {
       if (id === 'confirm') { localStorage.setItem(CKEY, v ? '1' : '0'); if (!v) applyPending(); return; }
       if (id === 'mode') { cam.vel = [0, 0, 0]; if (v !== 'fly') { cam.yawOff = cam.pitchOff = 0; } return; }
-      if (id === 'sound') { if (v) audioOn(); return; }
+      if (id === 'sound') { localStorage.setItem(SKEY, v ? '1' : '0'); showSound(); if (v) audioOn(); return; }
       if (!GEO[id]) return;
       var now = performance.now();
       if (S.confirm && now > explicitUntil && now - fieldTouch < 3000) { pending = true; applyBtn.hidden = false; }
       else { pending = false; applyBtn.hidden = true; needGen = true; }
     }
   });
-  kit.addTop(applyBtn); kit.addTop(stopBtn);
+  // a speaker in the top bar for sound on / off, remembered between visits
+  var SKEY = 'Pipedream.sound', soundBtn = document.createElement('button');
+  soundBtn.type = 'button'; soundBtn.className = 'pd-sound';
+  soundBtn.addEventListener('click', function () { setSound(!kit.get('sound')); });
+  function showSound() { var on = kit.get('sound');
+    soundBtn.textContent = on ? '\uD83D\uDD0A Sound on' : '\uD83D\uDD07 Sound off';
+    soundBtn.title = (on ? 'Turn the sound off' : 'Turn the sound on') + ' (M)';
+    soundBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  function setSound(on) { kit.set('sound', on); kit.commit(); showSound(); }
+  if (localStorage.getItem(SKEY) === '0') { kit.set('sound', false); kit.commit(); }
+  showSound();
+  kit.addTop(applyBtn); kit.addTop(stopBtn); kit.addTop(soundBtn);
   S = kit.values;
   window.pipedream = { kit: kit, version: VERSION, cam: cam, stats: {}, poke: function (x, y) { return poke(x, y); } };
   resize();

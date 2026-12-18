@@ -15,3 +15,5 @@
 #pdtip { position: absolute; z-index: 3; padding: 3px 9px; border-radius: 10px; background: rgba(20, 18, 16, .8); color: #f3e3bf;
   font: 12px system-ui, sans-serif; pointer-events: none; white-space: nowrap; opacity: 0; transition: opacity .15s; }
 #pdtip.on { opacity: 1; }
+.pd-sound { white-space: nowrap; border-radius: 6px; }
+.pd-sound[aria-pressed="false"] { opacity: .7; }
