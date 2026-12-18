@@ -1,12 +1,12 @@
 /*!
- * Pipedream v2.5.0 — fly through a generative pen-and-ink machine in 3D
+ * Pipedream v2.5.1 — fly through a generative pen-and-ink machine in 3D
  * (tubes, cables, turned parts, starbursts and eyes that watch you). WebGL1, no dependencies.
  * Inspired by art by Shaun Ford, who made the original drawing.
  * MIT License — Copyright (c) 2026 Brad Stefanov (snicker02)
  */
 (function () {
   'use strict';
-  var VERSION = '2.5.0';
+  var VERSION = '2.5.1';
 
   /* ================= random ================= */
   var R = Math.random;
@@ -1393,6 +1393,7 @@
       allEyes.forEach(function (e) { gl.uniformMatrix4fv(PL.u.uModel, false, eyeModel(e)); gl.drawElements(gl.TRIANGLES, eyeMesh.n, gl.UNSIGNED_SHORT, 0); });
     }
     drawParticles(vp, h, fov, fogF, solidOn, mode, ink);
+    if (hover && !rec) drawHalo(vp, h, fov, solidOn, ink);
     if (S.grain > 0 || S.vignette > 0) {   // paper grain + vignette
       gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.useProgram(PP.p); gl.uniform2f(PP.u.uRes, w, h); gl.uniform1f(PP.u.uGrain, S.grain); gl.uniform1f(PP.u.uVig, S.vignette); gl.uniform1f(PP.u.uPx, pxScale);
@@ -1448,6 +1449,24 @@
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     gl.drawArrays(gl.POINTS, 0, particles.length);
     gl.depthMask(true); gl.disable(gl.BLEND);
+  }
+
+  var haloBuf = gl.createBuffer();
+  function drawHalo(vp, h, fov, solidOn, ink) {
+    var c = hover.eye ? hover.eye.c : hover.crawler ? hover.crawler.pos : hover.dev.c;
+    var r = hover.eye ? hover.eye.r * 1.6 : hover.crawler ? 1.6 : hover.dev.r * 1.25;
+    var pulse = 0.5 + 0.5 * Math.sin(performance.now() / 180);
+    gl.useProgram(PT.p); var u = PT.u;
+    gl.uniformMatrix4fv(u.uVP, false, vp); gl.uniform1f(u.uPx, h / (2 * Math.tan(fov / 2))); gl.uniform3fv(u.uCam, cam.pos); gl.uniform1f(u.uFogF, 1e6);
+    gl.uniform3fv(u.uSteam, solidOn ? [1, 0.82, 0.4] : ink);
+    gl.bindBuffer(gl.ARRAY_BUFFER, haloBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([c[0], c[1], c[2], r * 2.6, (solidOn ? 0.35 : 0.22) + 0.15 * pulse, 0]), gl.DYNAMIC_DRAW);
+    for (var a = 2; a < 4; a++) gl.disableVertexAttribArray(a);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+    gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND);
+    if (solidOn) gl.blendFunc(gl.ONE, gl.ONE); else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.POINTS, 0, 1);
+    gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
   }
 
   /* ================= sound: everything is synthesised, nothing to download ================= */
@@ -1535,7 +1554,15 @@
     _: { snd: 'clunk', sparks: 18 }
   };
   function blink(e) { e.blinkAt = performance.now(); }
-  function poke(px, py) {
+  var NAMES = { spindle: 'Turned spindle', star: 'Starburst', box: 'Block', tassel: 'Tassel', valve: 'Tap', cone: 'Cone', eye: 'Eye',
+    kettle: 'Teapot', horn: 'Gramophone horn', duck: 'Rubber duck', gear: 'Gear', propeller: 'Propeller', bulb: 'Light bulb', plunger: 'Plunger',
+    spring: 'Spring', bell: 'Bell', nose: 'Funny face', hourglass: 'Hourglass', cup: 'Teacup', toaster: 'Toaster', whisk: 'Whisk', pan: 'Frying pan',
+    plates: 'Plates', clock: 'Clock', pendulum: 'Pendulum', plant: 'Potted plant', cactus: 'Cactus', flower: 'Flower', can: 'Watering can',
+    toadstool: 'Toadstool', bird: 'Bird', bolts: 'Bracket', knob: 'Knob', puffball: 'Puffball', minibulb: 'Little bulb',
+    beetle: 'Beetle', ladybug: 'Ladybird', robot: 'Wind-up robot' };
+  function hitName(h) { return h.eye ? 'Eye' : h.crawler ? NAMES[h.crawler.kind] : NAMES[h.dev.kind] || 'Machine part'; }
+  // what is under a point of the view: the nearest pokeable thing along the ray, or null
+  function pickAt(px, py) {
     var t = Math.tan(S.fov * Math.PI / 360), x = px / cw * 2 - 1, y = 1 - py / ch * 2;
     var fd = camDir(), rt = vnorm(vcross(fd, [0, 1, 0])), up = vcross(rt, fd);
     var d = vnorm(vadd(fd, vadd(vmul(rt, x * t * cw / ch), vmul(up, y * t)))), best = null, bt = 90;
@@ -1549,6 +1576,11 @@
       cell.eyes.forEach(function (e) { test(e.c, e.r * 1.1, { eye: e }); });
       cell.crawlers.forEach(function (c) { if (c.pos) test(c.pos, 1.2, { crawler: c }); });
     });
+    return best;
+  }
+  function poke(px, py) {
+    if (!S.poke) return false;
+    var best = pickAt(px, py);
     if (!best) return false;
     if (best.eye) { blink(best.eye); play('pop'); return true; }
     if (best.crawler) { var cr = best.crawler; cr.v = -cr.v; cr.spinV = 14; cr.boost = 1; play(cr.kind === 'robot' ? 'buzz' : 'squeak', 0.8); return true; }
@@ -1648,7 +1680,7 @@
     visCells = visibleCells();
     window.pipedream.stats.cells = cells.length; window.pipedream.stats.visible = visCells.length;
     updateEyes(dt);
-    animT += dt * S.motion; updateMachine(dt); updateParticles(dt); updateSound(dt);
+    animT += dt * S.motion; updateMachine(dt); updateParticles(dt); updateSound(dt); updateHover();
     drawScene(cv.width, cv.height, rec ? Math.max(1, cv.height / ch) : dpr);
     if (rec) recTick();
   }
@@ -1695,7 +1727,23 @@
     if (S.mode === 'fly') { cam.yaw -= dx * k; cam.pitch = clamp(cam.pitch - dy * k, -1.5, 1.5); }
     else { cam.yawOff -= dx * k; cam.pitchOff = clamp(cam.pitchOff - dy * k, -1.4, 1.4); }
   }
-  var down = null;
+  var down = null, hover = null, hoverXY = null, tip = document.createElement('div');
+  tip.id = 'pdtip'; viewer.appendChild(tip);
+  function setHover(h, p) {
+    hover = h; cv.classList.toggle('poke', !!h);
+    if (!h) { tip.classList.remove('on'); return; }
+    tip.textContent = hitName(h) + ' \u2014 click to poke';
+    tip.style.left = Math.min(p[0] + 16, cw - tip.offsetWidth - 6) + 'px'; tip.style.top = Math.max(6, p[1] - 30) + 'px';
+    tip.classList.add('on');
+  }
+  cv.addEventListener('pointermove', function (e) { if (e.pointerType === 'mouse' && !ptrs.size) hoverXY = local(e); });
+  cv.addEventListener('pointerleave', function () { hoverXY = null; setHover(null); });
+  function updateHover() {   // once a frame, so moving things and the gliding camera keep it right
+    if (!S.poke || !hoverXY || ptrs.size || rec) { if (hover) setHover(null); return; }
+    var h = pickAt(hoverXY[0], hoverXY[1]), now = performance.now();
+    if (h) { updateHover.last = now; setHover(h, hoverXY); }
+    else if (hover && now - (updateHover.last || 0) > 250) setHover(null);   // a short hold, so it doesn't flicker as things drift past
+  }
   cv.addEventListener('pointerdown', function (e) {
     audioOn();
     var p = local(e); cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, p);
@@ -1859,6 +1907,7 @@
         { id: 'light', label: 'Lighting', value: 'studio', options: [{ value: 'studio', label: 'Studio' }, { value: 'night', label: 'Night' }, { value: 'day', label: 'Day sky' }], wide: true }
       ] },
       { id: 'life', title: 'Life', icon: 'anim', params: [
+        { id: 'poke', label: 'Poke objects', value: true, norand: true, wide: true },
         { id: 'pulses', label: 'Glowing pulses', value: 0.45, min: 0, max: 1, step: 0.01, wide: true },
         { id: 'critters', label: 'Creatures', value: 16, min: 0, max: 80, int: true },
         { id: 'steam', label: 'Steam', value: 1, min: 0, max: 3, step: 0.01 },
