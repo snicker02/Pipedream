@@ -1,0 +1,13 @@
+/* Pipedream — MIT, Brad Stefanov */
+#viewer { position: relative; width: 100%; height: 100%; overflow: hidden; background: #2a2724; }
+#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; outline: none; }
+#cv.drag { cursor: grabbing; }
+#hint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 4px 10px; border-radius: 12px;
+  background: rgba(20, 18, 16, .72); color: #e8e2d6; font: 12px system-ui, sans-serif; pointer-events: none;
+  opacity: 0; transition: opacity .6s; white-space: nowrap; }
+#hint.on { opacity: 1; }
+.pd-apply { background: #e0a030 !important; color: #1a1408 !important; font-weight: 600; border-radius: 6px; }
+.pd-apply[hidden] { display: none !important; }
+#cv.rec { object-fit: contain; background: #000; }
+.pd-rec { background: #c0392b !important; color: #fff !important; font-weight: 600; border-radius: 6px; font-variant-numeric: tabular-nums; }
+.pd-rec[hidden] { display: none !important; }

@@ -1,0 +1,36 @@
+# Pipedream
+
+Fly through a generative pen-and-ink machine in 3D. Every seed builds a new world of turned columns, tubes with couplings and ribbing, bead chains, cables that loop and curl, starbursts, valves, blocks, tassels, cones and flowing lines, plus eyes on stalks that turn to watch you. Draw it like ink on paper (outlines, cross-hatching, fog and paper grain), or switch to a solid look with real brass, copper, chrome, painted enamel, rubber or bone.
+
+Inspired by art by **Shaun Ford**, who made the original pen-and-ink drawing of connected pipes and strange objects that this app grew from. Created with help from Claude AI.
+
+## Use
+
+- **Glide** (the default) carries you on a loop through the machine; drag to look around.
+- **Fly**: W A S D or the arrow keys move you, Space and C move up and down, Shift goes faster, and G switches between Glide and Fly. The mouse wheel moves you forward or back.
+- **Touch**: drag to look, pinch to fly forward or back, slide two fingers to move sideways or up, and double-tap to switch between Glide and Fly.
+- **Random** makes a new machine; **New machine** changes only the seed.
+- **Machine**: seed, devices, eyes, columns, world size, quirky objects (how many of the devices are funny ones), small parts (little knobs, bolted brackets, spiky puffballs and tiny bulbs that fill the gaps), theme (Mixed areas, Workshop, Kitchen, Clock tower or Greenhouse), Endless world (the machine keeps building ahead of you), and "Confirm changes before applying" (changes that rebuild the machine wait for **Apply** or Enter).
+- **Plumbing**: pipe size, ribbing, couplings, pipe gadgets (gauges with twitching needles, turning handwheels, junction boxes and dripping taps), cables, curl, flowing lines.
+- **Ink & paper**: paper, ink, iris and vein colours, outline, hatching, hatch fineness, fog, grain, vignette.
+- **Material**: the look (Solid, the default; Ink; or Solid + ink outlines), materials (Brass & copper, Steel & chrome, Painted enamel, Ivory & bone), backdrop, shine, brightness and lighting (Studio, Night where the bulbs and pulses light their surroundings, or Day sky). These change live, without rebuilding.
+- **Life**: glowing pulses in the pipes, creatures (beetles, ladybirds and wind-up robots on the pipes, birds on the cables), steam, sparks, sound and volume.
+- **Poke**: click or tap anything to make it react: ducks squeak and spin, bells ring, kettles whistle, eyes blink, robots turn around.
+- **Flight**: camera mode, glide and fly speed, field of view, eyes follow you, machine motion (how fast gears, propellers, bells and other moving parts go; 0 stops them), back to start.
+- **Export**: the current view at any size, as PNG / JPG / WebP, or **Record video** as MP4 or WebM at the size picked there, with the app's sound. Set the length and frame rate in Flight; the red Stop button (or Esc) ends a recording early.
+
+Built with WebGL1 and no libraries, on snicker-kit (desktop palettes and phone tabs) and `snicker-ui.js` (themes, export names).
+
+## Changelog
+
+- **2.5.0** — **Record video** from the Export panel, as MP4 or WebM with sound, at any size up to 4K. The app now credits Shaun Ford, whose drawing inspired it.
+- **2.4.0** — The machine comes alive: **glowing pulses** run through the pipes, beetles, ladybirds and wind-up robots crawl along them, and birds perch on the cables. **Poke** anything to make it react, with synthesised **sound**, steam and sparks. New **Night** and **Day sky** lighting, **themes** (kitchen, clock tower, greenhouse, workshop or mixed areas) and an **Endless world** to fly through.
+- **2.3.0** — The machine is much denser: more devices, cables and columns by default, tighter packing, and new **Small parts** that fill the gaps. Pipes now carry **gadgets**: pressure gauges with twitching needles, turning handwheels, bolted junction boxes and dripping taps.
+- **2.2.0** — Solid is now the default look, and every pipe, cable and flowing line is plugged in at both ends. New quirky objects, many of them moving: teapots that puff steam, rubber ducks, spinning gears and propellers, gramophone horns, glowing light bulbs, wobbling plungers, bouncing springs, swinging bells, turning hourglasses and moustached faces with googly eyes.
+- **2.1.0** — New **Solid** look: the machine can be real metal, enamel, rubber or bone with shine and reflections, with or without ink outlines, plus four solid presets.
+- **2.0.0** — Pipedream is now a 3D world you can fly through: glide on a loop or fly freely, with ink outlines, hatching and eyes that turn to follow you.
+- **1.0.0** — First release: seeded pen-and-ink machines with tubes, cables, turned parts and watching eyes, with draw-on animation and export at any size.
+
+## License
+
+MIT © Brad Stefanov
