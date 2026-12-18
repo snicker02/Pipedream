@@ -15,7 +15,7 @@ Inspired by art by **Shaun Ford**, who made the original pen-and-ink drawing of 
 - **Ink & paper**: paper, ink, iris and vein colours, outline, hatching, hatch fineness, fog, grain, vignette.
 - **Material**: the look (Solid, the default; Ink; or Solid + ink outlines), materials (Brass & copper, Steel & chrome, Painted enamel, Ivory & bone), backdrop, shine, brightness and lighting (Studio, Night where the bulbs and pulses light their surroundings, or Day sky). These change live, without rebuilding.
 - **Life**: glowing pulses in the pipes, creatures (beetles, ladybirds and wind-up robots on the pipes, birds on the cables), steam, sparks, sound and volume.
-- **Poke**: click or tap anything to make it react: ducks squeak and spin, bells ring, kettles whistle, eyes blink, robots turn around.
+- **Poke**: hover over something and the cursor turns into a hand, the object glows and its name shows. Click or tap it to make it react: ducks squeak and spin, bells ring, kettles whistle, eyes blink, robots turn around. Switch it off with **Poke objects** in Life.
 - **Flight**: camera mode, glide and fly speed, field of view, eyes follow you, machine motion (how fast gears, propellers, bells and other moving parts go; 0 stops them), back to start.
 - **Export**: the current view at any size, as PNG / JPG / WebP, or **Record video** as MP4 or WebM at the size picked there, with the app's sound. Set the length and frame rate in Flight; the red Stop button (or Esc) ends a recording early.
 
@@ -23,6 +23,7 @@ Built with WebGL1 and no libraries, on snicker-kit (desktop palettes and phone t
 
 ## Changelog
 
+- **2.5.1** — Pokeable things are now easy to find: the cursor turns into a hand, the object glows and its name appears. A **Poke objects** switch in Life turns poking off.
 - **2.5.0** — **Record video** from the Export panel, as MP4 or WebM with sound, at any size up to 4K. The app now credits Shaun Ford, whose drawing inspired it.
 - **2.4.0** — The machine comes alive: **glowing pulses** run through the pipes, beetles, ladybirds and wind-up robots crawl along them, and birds perch on the cables. **Poke** anything to make it react, with synthesised **sound**, steam and sparks. New **Night** and **Day sky** lighting, **themes** (kitchen, clock tower, greenhouse, workshop or mixed areas) and an **Endless world** to fly through.
 - **2.3.0** — The machine is much denser: more devices, cables and columns by default, tighter packing, and new **Small parts** that fill the gaps. Pipes now carry **gadgets**: pressure gauges with twitching needles, turning handwheels, bolted junction boxes and dripping taps.

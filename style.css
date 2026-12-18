@@ -11,3 +11,7 @@
 #cv.rec { object-fit: contain; background: #000; }
 .pd-rec { background: #c0392b !important; color: #fff !important; font-weight: 600; border-radius: 6px; font-variant-numeric: tabular-nums; }
 .pd-rec[hidden] { display: none !important; }
+#cv.poke { cursor: pointer; }
+#pdtip { position: absolute; z-index: 3; padding: 3px 9px; border-radius: 10px; background: rgba(20, 18, 16, .8); color: #f3e3bf;
+  font: 12px system-ui, sans-serif; pointer-events: none; white-space: nowrap; opacity: 0; transition: opacity .15s; }
+#pdtip.on { opacity: 1; }
