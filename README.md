@@ -23,6 +23,7 @@ Built with WebGL1 and no libraries, on snicker-kit (desktop palettes and phone t
 
 ## Changelog
 
+- **2.5.2** — A **Sound on / off** button in the top bar (or press M) mutes everything, and the app remembers your choice next time.
 - **2.5.1** — Pokeable things are now easy to find: the cursor turns into a hand, the object glows and its name appears. A **Poke objects** switch in Life turns poking off.
 - **2.5.0** — **Record video** from the Export panel, as MP4 or WebM with sound, at any size up to 4K. The app now credits Shaun Ford, whose drawing inspired it.
 - **2.4.0** — The machine comes alive: **glowing pulses** run through the pipes, beetles, ladybirds and wind-up robots crawl along them, and birds perch on the cables. **Poke** anything to make it react, with synthesised **sound**, steam and sparks. New **Night** and **Day sky** lighting, **themes** (kitchen, clock tower, greenhouse, workshop or mixed areas) and an **Endless world** to fly through.
