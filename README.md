@@ -23,6 +23,7 @@ Built with WebGL1 and no libraries, on snicker-kit (desktop palettes and phone t
 
 ## Changelog
 
+- **2.6.0** — Fourteen new objects: an octopus, a snail, a flying saucer, a rocket, a merry-go-round, a jack-in-the-box, chattering teeth, a hot-air balloon, a diving helmet, an umbrella, torus knots, spinning rings, crystals and double helixes. Most move, and all of them react when poked. Existing seeds now build different machines.
 - **2.5.2** — A **Sound on / off** button in the top bar (or press M) mutes everything, and the app remembers your choice next time.
 - **2.5.1** — Pokeable things are now easy to find: the cursor turns into a hand, the object glows and its name appears. A **Poke objects** switch in Life turns poking off.
 - **2.5.0** — **Record video** from the Export panel, as MP4 or WebM with sound, at any size up to 4K. The app now credits Shaun Ford, whose drawing inspired it.
