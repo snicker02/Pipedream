@@ -8,14 +8,15 @@ Inspired by art by **Shaun Ford**, who made the original pen-and-ink drawing of 
 
 - **Glide** (the default) carries you on a loop through the machine; drag to look around.
 - **Fly**: W A S D or the arrow keys move you, Space and C move up and down, Shift goes faster, and G switches between Glide and Fly. The mouse wheel moves you forward or back.
+- **Ride**: press **Ride** in the top bar (or R) to travel along with a glowing pulse, on a creature's back or behind a marble. Pick which under **Ride on** in Flight, drag to look around, press R for the next ride, and G or **Get off** to stop.
 - **Touch**: drag to look, pinch to fly forward or back, slide two fingers to move sideways or up, and double-tap to switch between Glide and Fly.
 - **Random** makes a new machine; **New machine** changes only the seed.
-- **Machine**: seed, devices, eyes, columns, world size, quirky objects (how many of the devices are funny ones), small parts (little knobs, bolted brackets, spiky puffballs and tiny bulbs that fill the gaps), theme (Mixed areas, Workshop, Kitchen, Clock tower or Greenhouse), Endless world (the machine keeps building ahead of you), and "Confirm changes before applying" (changes that rebuild the machine wait for **Apply** or Enter).
-- **Plumbing**: pipe size, ribbing, couplings, pipe gadgets (gauges with twitching needles, turning handwheels, junction boxes and dripping taps), cables, curl, flowing lines.
+- **Machine**: seed, devices, eyes, columns, world size, quirky objects (how many of the devices are funny ones), small parts (little knobs, bolted brackets, spiky puffballs and tiny bulbs that fill the gaps), theme (Mixed areas, Workshop, Kitchen, Clock tower, Greenhouse, Underwater, Toy box or Space station), Endless world (the machine keeps building ahead of you), and "Confirm changes before applying" (changes that rebuild the machine wait for **Apply** or Enter).
+- **Plumbing**: marble runs (a lift carries marbles up, and they roll down clear tubes into cups), pipe size, ribbing, couplings, pipe gadgets (gauges with twitching needles, turning handwheels, junction boxes and dripping taps), cables, curl, flowing lines.
 - **Ink & paper**: paper, ink, iris and vein colours, outline, hatching, hatch fineness, fog, grain, vignette.
-- **Material**: the look (Solid, the default; Ink; or Solid + ink outlines), materials (Brass & copper, Steel & chrome, Painted enamel, Ivory & bone), backdrop, shine, brightness and lighting (Studio, Night where the bulbs and pulses light their surroundings, or Day sky). These change live, without rebuilding.
-- **Life**: glowing pulses in the pipes, creatures (beetles, ladybirds and wind-up robots on the pipes, birds on the cables), steam, sparks, sound and volume.
-- **Poke**: hover over something and the cursor turns into a hand, the object glows and its name shows. Click or tap it to make it react: ducks squeak and spin, bells ring, kettles whistle, eyes blink, robots turn around. Switch it off with **Poke objects** in Life.
+- **Material**: the look (Solid, the default; Ink; or Solid + ink outlines), materials (Brass & copper, Steel & chrome, Painted enamel, Ivory & bone), backdrop, shine, brightness and lighting (Studio, Night where the bulbs and pulses light their surroundings, Day sky, Underwater or Space). These change live, without rebuilding.
+- **Life**: glowing pulses in the pipes, creatures (beetles, ladybirds and wind-up robots on the pipes, birds on the cables, plus fish, toy planes or space probes in their own themes), steam, sparks, sound and volume.
+- **Poke**: hover over something and the cursor turns into a hand, the object glows and its name shows. Click or tap it to make it react: ducks squeak and spin, bells ring, kettles whistle, eyes blink, robots turn around. Switch it off with **Poke objects** in Life. The reaction then races down the pipes and sets off whatever they lead to; **Chain reactions** sets how many objects deep it goes (0 stops it).
 - **Flight**: camera mode, glide and fly speed, field of view, eyes follow you, machine motion (how fast gears, propellers, bells and other moving parts go; 0 stops them), back to start.
 - **Export**: the current view at any size, as PNG / JPG / WebP, or **Record video** as MP4 or WebM at the size picked there, with the app's sound. Set the length and frame rate in Flight; the red Stop button (or Esc) ends a recording early.
 
@@ -23,6 +24,7 @@ Built with WebGL1 and no libraries, on snicker-kit (desktop palettes and phone t
 
 ## Changelog
 
+- **2.7.0** — **Marble runs**: marbles ride a lift, roll down clear tubes and drop into cups. Three new **themes**: an underwater room with fish and bubbles, a toy box and a space station, with 14 new objects. **Ride** through the machine on a pulse, a creature or a marble. **Chain reactions**: poke one object and the reaction runs down its pipes to the next. Existing seeds now build different machines.
 - **2.6.0** — Fourteen new objects: an octopus, a snail, a flying saucer, a rocket, a merry-go-round, a jack-in-the-box, chattering teeth, a hot-air balloon, a diving helmet, an umbrella, torus knots, spinning rings, crystals and double helixes. Most move, and all of them react when poked. Existing seeds now build different machines.
 - **2.5.2** — A **Sound on / off** button in the top bar (or press M) mutes everything, and the app remembers your choice next time.
 - **2.5.1** — Pokeable things are now easy to find: the cursor turns into a hand, the object glows and its name appears. A **Poke objects** switch in Life turns poking off.
