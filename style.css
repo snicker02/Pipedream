@@ -17,3 +17,4 @@
 #pdtip.on { opacity: 1; }
 .pd-sound { white-space: nowrap; border-radius: 6px; }
 .pd-sound[aria-pressed="false"] { opacity: .7; }
+@media (min-width: 761px) and (max-width: 1180px) { .pd-sound span { display: none; } }   /* keeps Help in view on narrower windows */
