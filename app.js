@@ -1,12 +1,12 @@
 /*!
- * Pipedream v2.5.2 — fly through a generative pen-and-ink machine in 3D
+ * Pipedream v2.6.0 — fly through a generative pen-and-ink machine in 3D
  * (tubes, cables, turned parts, starbursts and eyes that watch you). WebGL1, no dependencies.
  * Inspired by art by Shaun Ford, who made the original drawing.
  * MIT License — Copyright (c) 2026 Brad Stefanov (snicker02)
  */
 (function () {
   'use strict';
-  var VERSION = '2.5.2';
+  var VERSION = '2.6.0';
 
   /* ================= random ================= */
   var R = Math.random;
@@ -288,7 +288,7 @@
 
   /* ---------- quirky objects ---------- */
   function yawFrame() { var a = rnd(Math.PI * 2), X = [Math.cos(a), 0, Math.sin(a)], up = [0, 1, 0]; return [X, up, vcross(X, up)]; }
-  function at(p, X, x, Y, y, Z, z) { return vadd(vadd(vadd(p, vmul(X, x)), vmul(Y, y)), Z ? vmul(Z, z) : [0, 0, 0]); }
+  function at(p, X, x, Y, y, Z, z) { var q = vmad(p, X, x); if (Y) q = vmad(q, Y, y); return Z ? vmad(q, Z, z) : q; }
   function withSlot(s, fn) { var sl = B.slot; B.slot = s; fn(); B.slot = sl; }
 
   function devKettle(id, p) {   // a teapot puffing steam
@@ -578,6 +578,227 @@
     });
     socket(id, vmad(o, up, 0.5)); port(id, o, [0, -1, 0], 0.5);
   }
+  /* ---------- more shapes: knots, rings, crystals, and more silly things ---------- */
+  function ring(c, X, Y, R0, r, o) {   // a torus lying in the plane of X and Y
+    var pts = []; for (var i = 0; i <= 48; i++) { var a = i / 48 * Math.PI * 2; pts.push(at(c, X, Math.cos(a) * R0, Y, Math.sin(a) * R0)); }
+    tube(B, pts, function () { return r; }, o || { seg: 8 });
+  }
+  function around(X, Z, a) { return vadd(vmul(X, Math.cos(a)), vmul(Z, Math.sin(a))); }
+  function devKnot(id, p) {   // a torus knot turning on an axle
+    var ax = randDir(), F = frameOf(ax), q = pick([3, 5]), w = 2, s = 1.25, pts = [], n = 60 * q;
+    lathe(B, vmad(p, ax, -2.9), ax, [{ len: 0.4, r0: 0.5, r1: 0.5 }, { len: 5, r0: 0.17, r1: 0.17 }, { len: 0.4, r0: 0.5, r1: 0.5 }]);
+    withSlot(pick([0, 3, RED, 4]), function () {
+      mover({ type: 'spin', c: p, axis: ax, speed: rnd(0.4, 0.9) }, function () {
+        for (var i = 0; i <= n; i++) { var t = i / n * Math.PI * 2, r = 2.1 + Math.cos(q * t); pts.push(vmad(vmad(p, around(F[0], F[2], w * t), r * s), ax, -Math.sin(q * t) * s)); }
+        tube(B, pts, function () { return 0.36; }, { seg: 12 });
+        sphere(B, p, 0.45, 0, 10, 12);
+        for (var k = 0; k < q; k++) tube(B, [p, vmad(p, around(F[0], F[2], w * (2 * k + 1) * Math.PI / q), 1.1 * s)], function () { return 0.13; }, { seg: 6 });
+      });
+    });
+    socket(id, vmad(p, ax, -2.7));
+    port(id, vmad(p, ax, -2.9), vmul(ax, -1), 0.42); port(id, vmad(p, ax, 2.9), ax, 0.42);
+  }
+  function devRings(id, p) {   // nested rings swinging round a glowing core
+    var F = yawFrame(), X = F[0], up = F[1], Z = F[2];
+    lathe(B, vmad(p, X, -3.3), X, [{ len: 0.4, r0: 0.5, r1: 0.5 }, { len: 5.8, r0: 0.12, r1: 0.12 }, { len: 0.4, r0: 0.5, r1: 0.5 }]);
+    ring(p, X, up, 2.95, 0.17);
+    sphere(B, p, 0.6, 3, 12, 16); light(p, 16);
+    [2.4, 1.85, 1.3].forEach(function (r, i) {
+      var a = rnd(Math.PI * 2);
+      withSlot([3, 0, 7][i], function () { mover({ type: 'spin', c: p, axis: X, speed: [0.7, -1.1, 1.7][i] }, function () { ring(p, X, around(up, Z, a), r, 0.13); }); });
+    });
+    lathe(B, vmad(p, up, -3.6), up, [{ len: 0.3, r0: 0.8, r1: 0.8 }, { len: 0.5, r0: 0.3, r1: 0.3 }]);
+    socket(id, vmad(p, up, -3.3));
+    port(id, vmad(p, up, -3.6), [0, -1, 0], 0.45); port(id, vmad(p, X, -3.3), vmul(X, -1), 0.4);
+  }
+  function devCrystals(id, p) {   // a cluster of six-sided crystals, one of them glowing
+    var ax = randDir(), o = vmad(p, ax, -1.6), slot = pick([4, 2, RED, LEAF]);
+    lathe(B, vmad(o, ax, -0.5), ax, [{ len: 0.5, r0: 0.8, r1: 1.2 }, { len: 0.4, r0: 1.2, r1: 0.9 }]);
+    withSlot(slot, function () {
+      for (var k = 0, n = ri(7, 11); k < n; k++) {
+        var d = k ? vnorm(vmad(ax, randPerp(ax), rnd(0.35, 1.3))) : ax, r = k ? rnd(0.25, 0.55) : 0.75, L = k ? rnd(1.2, 3.2) : 3.6;
+        lathe(B, vmad(o, d, 0.1), d, [{ len: L, r0: r * 0.8, r1: r }, { len: r * 1.8, r0: r, r1: 0.03 }], k === 1 ? 3 : 0, 6);
+        if (k === 1) light(vmad(o, d, L), 14, [0.6, 0.85, 1]);
+      }
+    });
+    socket(id, o); port(id, vmad(o, ax, -0.5), vmul(ax, -1), 0.5);
+  }
+  function devHelix(id, p) {   // a twisting double helix
+    var ax = randDir(), F = frameOf(ax), o = vmad(p, ax, -3.6), L = 7.2, turns = 1.75;
+    lathe(B, vmad(o, ax, -0.6), ax, [{ len: 0.6, r0: 0.45, r1: 0.45 }]); lathe(B, vmad(o, ax, L), ax, [{ len: 0.6, r0: 0.45, r1: 0.45 }]);
+    function P(t, s) { return vmad(vmad(o, ax, t * L), around(F[0], F[2], t * turns * Math.PI * 2 + s * Math.PI), 1.25); }
+    mover({ type: 'spin', c: p, axis: ax, speed: 0.8 }, function () {
+      [0, 1].forEach(function (s) { withSlot(s ? RED : 4, function () { var pts = []; for (var i = 0; i <= 90; i++) pts.push(P(i / 90, s)); tube(B, pts, function () { return 0.2; }, { seg: 8 }); }); });
+      [0, L - 0.2].forEach(function (h) { lathe(B, vmad(o, ax, h), ax, [{ len: 0.2, r0: 1.5, r1: 1.5 }], 0, 28); });
+      for (var k = 1; k < 14; k++) { var a = P(k / 14, 0), b = P(k / 14, 1), m = vmul(vadd(a, b), 0.5); withSlot(YELLOW, function () { tube(B, [a, m], function () { return 0.1; }, { seg: 6 }); }); withSlot(PORC, function () { tube(B, [m, b], function () { return 0.1; }, { seg: 6 }); }); }
+    });
+    socket(id, vmad(o, ax, -0.3));
+    port(id, vmad(o, ax, -0.6), vmul(ax, -1), 0.4); port(id, vmad(o, ax, L + 0.6), ax, 0.4);
+  }
+  function devUfo(id, p) {   // a flying saucer with a nosy green pilot
+    var F = yawFrame(), X = F[0], up = F[1], Z = F[2], o = vmad(p, up, -0.5);
+    lathe(B, vmad(o, up, -3), up, [{ len: 0.3, r0: 0.8, r1: 0.8 }, { len: 1.9, r0: 0.22, r1: 0.22 }]);
+    lathe(B, vmad(o, up, -0.9), up, [{ len: 0.7, r0: 0.9, r1: 2.5 }, { len: 0.3, r0: 3, r1: 3, bulge: 0.12 }, { len: 0.7, r0: 2.6, r1: 1.4, bulge: 0.12 }], 0, 40);
+    mover({ type: 'spin', c: o, axis: up, speed: 1.6 }, function () { for (var k = 0; k < 10; k++) sphere(B, vmad(vmad(o, up, -0.05), around(X, Z, k / 10 * Math.PI * 2), 3.05), 0.24, k % 2 ? 3 : 0, 8, 10); });
+    withSlot(LEAF, function () {
+      ellipsoid(B, vmad(o, up, 1.35), X, up, Z, [0.95, 1.05, 1.1], 0, 12, 16);
+      [-1, 1].forEach(function (s) { var t = at(o, up, 3.2, Z, s * 0.75); tube(B, catmull([at(o, up, 2.2, Z, s * 0.3), at(o, up, 2.8, Z, s * 0.4), t], 8), function () { return 0.06; }, { seg: 5 }); sphere(B, t, 0.17, 3, 6, 8); });
+    });
+    [-1, 1].forEach(function (s) { addEye({ c: at(o, X, 0.72, up, 1.6, Z, 0.45 * s), r: 0.42, rest: X, look: X.slice(), seed: rnd(100) }); });
+    light(vmad(o, up, -1.2), 14, [0.6, 1, 0.7]);
+    socket(id, vmad(o, up, -2.8)); port(id, vmad(o, up, -3), [0, -1, 0], 0.45);
+  }
+  function devRocket(id, p) {   // a little rocket with somebody looking out of the porthole
+    var F = yawFrame(), X = F[0], up = F[1], Z = F[2], o = vmad(p, up, -2);
+    withSlot(PORC, function () { lathe(B, o, up, [{ len: 3.4, r0: 0.85, r1: 0.95, bulge: 0.3 }], 0, 28); });
+    withSlot(RED, function () {
+      lathe(B, vmad(o, up, 3.4), up, [{ len: 0.2, r0: 1.02, r1: 1.02 }, { len: 1.6, r0: 0.95, r1: 0.05, bulge: 0.25 }], 0, 28);
+      for (var k = 0; k < 3; k++) { var d = around(X, Z, 1.05 + k * 2.094), dn = vnorm(vmad(d, up, -0.7)); box(B, vmad(vmad(o, d, 1.35), up, 0.2), dn, vcross(vcross(d, up), dn), vcross(d, up), [0.85, 0.42, 0.08], 0); }
+    });
+    lathe(B, vmad(o, up, -0.5), up, [{ len: 0.5, r0: 0.75, r1: 0.5 }], 0, 20);
+    withSlot(3, function () { ring(at(o, X, 1.14, up, 2.1), Z, up, 0.56, 0.13); });
+    addEye({ c: at(o, X, 0.82, up, 2.1), r: 0.52, rest: X, look: X.slice(), seed: rnd(100) });
+    withSlot(YELLOW, function () { mover({ type: 'bob', c: p, axis: up, amp: 0.22, freq: 7 }, function () { lathe(B, vmad(o, up, -0.35), vmul(up, -1), [{ len: 0.5, r0: 0.4, r1: 0.5 }, { len: 1.4, r0: 0.5, r1: 0.03 }], 3, 14); }); });
+    vent(vmad(o, up, -2), [0, -1, 0], 5); light(vmad(o, up, -1.3), 14, [1, 0.6, 0.25]);
+    lathe(B, vmad(o, X, -1.9), X, [{ len: 0.25, r0: 0.5, r1: 0.5 }, { len: 1, r0: 0.25, r1: 0.25 }]);
+    socket(id, vmad(o, up, 1.5)); port(id, vmad(o, X, -1.9), vmul(X, -1), 0.4);
+  }
+  function devOctopus(id, p) {   // an octopus with waving arms, hanging from a hose
+    var F = yawFrame(), X = F[0], up = F[1], Z = F[2], c = vmad(p, up, 1), slot = pick([RED, 4, TERRA]);
+    withSlot(slot, function () {
+      ellipsoid(B, vmad(c, up, 0.5), X, up, Z, [1.5, 1.75, 1.5], 0, 16, 20);
+      ellipsoid(B, vmad(c, up, -0.9), X, up, Z, [1.25, 0.6, 1.25], 0, 8, 16);
+      [0, 1].forEach(function (g) {
+        mover({ type: 'swing', c: vmad(c, up, -0.9), axis: g ? X : Z, amp: 0.1, freq: 1.3 + g * 0.4 }, function () {
+          for (var k = g; k < 8; k += 2) {
+            var d = around(X, Z, (k + 0.5) / 8 * Math.PI * 2), o = vmad(c, up, -0.9), e = rnd(0.7, 1.3);
+            var pts = resample(catmull([vmad(o, d, 0.6), at(o, d, 1.6, up, -0.6), at(o, d, 2.1, up, -1.8), at(o, d, 2.7, up, -2.7 * e), at(o, d, 3.6, up, -2.6 * e), at(o, d, 3.7, up, -1.9 * e), at(o, d, 3.2, up, -1.9 * e)], 10), 0.15), n = pts.length;
+            tube(B, pts, function (i) { return 0.42 - 0.33 * i / (n - 1); }, { seg: 8 });
+          }
+        });
+      });
+    });
+    [-1, 1].forEach(function (s) { addEye({ c: at(c, X, 1.15, up, 0.35, Z, 0.62 * s), r: 0.55, rest: X, look: X.slice(), seed: rnd(100) }); });
+    lathe(B, vmad(c, up, 2.1), up, [{ len: 0.4, r0: 0.55, r1: 0.4 }, { len: 0.3, r0: 0.5, r1: 0.5 }]);
+    socket(id, vmad(c, up, 0.8)); port(id, vmad(c, up, 2.8), up, 0.45);
+  }
+  function devSnail(id, p) {   // a snail with a spiral shell and eyes on stalks
+    var F = yawFrame(), X = F[0], up = F[1], Z = F[2], o = vmad(p, up, -1.6), sc = at(o, X, -0.6, up, 2.5), aM = Math.PI * 6;
+    lathe(B, vmad(o, up, -1.2), up, [{ len: 0.3, r0: 0.7, r1: 0.7 }, { len: 0.6, r0: 0.3, r1: 0.3 }, { len: 0.2, r0: 2.2, r1: 2.2 }], 0, 32);
+    withSlot(YELLOW, function () {
+      ellipsoid(B, at(o, up, 0.15), X, up, Z, [2.5, 0.45, 0.75], 0, 10, 20);
+      tube(B, resample(catmull([at(o, X, 1.3, up, 0.2), at(o, X, 2.1, up, 0.6), at(o, X, 2.4, up, 1.5), at(o, X, 2.6, up, 1.9)], 8), 0.15), function () { return 0.5; }, { seg: 12 });
+      sphere(B, at(o, X, 2.65, up, 1.95), 0.56, 0, 10, 12);
+      [-1, 1].forEach(function (s) { tube(B, [at(o, X, 2.6, up, 2.2, Z, 0.2 * s), at(o, X, 2.8, up, 3.2, Z, 0.5 * s)], function () { return 0.1; }, { seg: 6 }); });
+    });
+    [-1, 1].forEach(function (s) { addEye({ c: at(o, X, 2.85, up, 3.4, Z, 0.52 * s), r: 0.36, rest: X, look: X.slice(), seed: rnd(100) }); });
+    withSlot(pick([TERRA, RED, 3]), function () {
+      mover({ type: 'swing', c: vmad(o, up, 0.4), axis: Z, amp: 0.06, freq: 1.4 }, function () {
+        var pts = [], n = 150, rr = function (i) { return 1.6 * Math.exp(-0.16 * aM * (1 - i / n)); };
+        for (var i = 0; i <= n; i++) pts.push(at(sc, X, Math.cos(aM * i / n - 1.4) * rr(i), up, Math.sin(aM * i / n - 1.4) * rr(i)));
+        tube(B, pts, function (i) { return rr(i) * 0.52; }, { seg: 14 }); sphere(B, pts[n], rr(n) * 0.52, 0, 10, 14);
+      });
+    });
+    socket(id, vmad(o, up, -0.1)); port(id, vmad(o, up, -1.2), [0, -1, 0], 0.45);
+  }
+  function devCarousel(id, p) {   // a merry-go-round of little ducks
+    var F = yawFrame(), X = F[0], up = F[1], Z = F[2], o = vmad(p, up, -2.6);
+    lathe(B, vmad(o, up, -0.5), up, [{ len: 0.5, r0: 0.7, r1: 0.7 }, { len: 0.25, r0: 2.9, r1: 2.9 }], 0, 40);
+    mover({ type: 'spin', c: p, axis: up, speed: 0.7 }, function () {
+      lathe(B, o, up, [{ len: 0.45, r0: 2.6, r1: 2.6 }, { len: 3.6, r0: 0.35, r1: 0.35 }], 0, 36);
+      withSlot(RED, function () { lathe(B, vmad(o, up, 3.8), up, [{ len: 0.35, r0: 2.9, r1: 2.9 }, { len: 1.4, r0: 2.9, r1: 0.15 }], 0, 36); });
+      withSlot(YELLOW, function () { sphere(B, vmad(o, up, 5.7), 0.3, 0, 8, 10); });
+      for (var k = 0; k < 12; k++) sphere(B, vmad(vmad(o, up, 3.85), around(X, Z, k / 12 * Math.PI * 2), 2.85), 0.17, k % 2 ? 3 : 0, 6, 8);
+      for (k = 0; k < 6; k++) {
+        var a = k / 6 * Math.PI * 2, d = around(X, Z, a), g = vcross(d, up), q = vmad(vmad(o, d, 2), up, k % 2 ? 1.7 : 2.3);
+        withSlot(3, function () { tube(B, [vmad(vmad(o, d, 2), up, 0.4), vmad(vmad(o, d, 2), up, 3.9)], function () { return 0.07; }, { seg: 6 }); });
+        withSlot([YELLOW, PORC, 4][k % 3], function () {
+          ellipsoid(B, q, g, up, d, [0.7, 0.42, 0.42], 0, 8, 12); sphere(B, vmad(vmad(q, g, 0.5), up, 0.55), 0.33, 0, 8, 10);
+          [-1, 1].forEach(function (s) { sphere(B, at(q, g, 0.74, up, 0.64, d, 0.15 * s), 0.06, 1, 5, 6); });
+        });
+        withSlot(RED, function () { lathe(B, vmad(vmad(q, g, 0.78), up, 0.5), g, [{ len: 0.28, r0: 0.12, r1: 0.03 }], 0, 8); });
+      }
+    });
+    socket(id, vmad(o, up, -0.3)); port(id, vmad(o, up, -0.5), [0, -1, 0], 0.5);
+  }
+  function devUmbrella(id, p) {   // an umbrella twirling by itself
+    var ax = vnorm(vmad([0, 1, 0], randDir(), 0.5)), F = frameOf(ax), o = vmad(p, ax, -3.2), top = vmad(p, ax, 1.2);
+    lathe(B, o, ax, [{ len: 5.9, r0: 0.11, r1: 0.11 }, { len: 0.5, r0: 0.16, r1: 0.03 }]);
+    withSlot(WOOD, function () { tube(B, resample(catmull([vmad(o, ax, 0.5), o, at(o, ax, -0.6, F[0], 0.25), at(o, ax, -0.75, F[0], 0.8), at(o, ax, -0.3, F[0], 1.15)], 10), 0.12), function () { return 0.22; }, { seg: 10 }); sphere(B, at(o, ax, -0.3, F[0], 1.15), 0.22, 0, 8, 10); sphere(B, vmad(o, ax, 0.5), 0.22, 0, 8, 10); });
+    mover({ type: 'spin', c: p, axis: ax, speed: 0.9 }, function () {
+      withSlot(pick([RED, 4, YELLOW]), function () { lathe(B, top, ax, [{ len: 0.5, r0: 3, r1: 2.65, cap0: false, cap1: false }, { len: 0.5, r0: 2.65, r1: 1.85, cap0: false, cap1: false }, { len: 0.4, r0: 1.85, r1: 0.1, cap0: false }], 0, 8); });
+      for (var k = 0; k < 8; k++) { var d = around(F[0], F[2], k / 8 * Math.PI * 2); tube(B, [vmad(p, ax, 0.6), vmad(vmad(top, ax, 0.45), d, 2.45)], function () { return 0.045; }, { seg: 4 }); sphere(B, vmad(top, d, 3), 0.1, 0, 6, 8); }
+      lathe(B, vmad(p, ax, 0.45), ax, [{ len: 0.3, r0: 0.24, r1: 0.24 }], 0, 12);
+    });
+    socket(id, vmad(o, ax, 0.1)); port(id, vmad(o, ax, -0.5), vmul(ax, -1), 0.3);
+  }
+  function devTeeth(id, p) {   // wind-up chattering teeth
+    var F = yawFrame(), X = F[0], up = F[1], Z = F[2], hinge = vmad(p, X, -1.9);
+    function jaw(y, s) {
+      var pts = [], i; for (i = 0; i <= 30; i++) { var a = (i / 30 - 0.5) * Math.PI; pts.push(at(p, X, Math.cos(a) * 3 - 1.5, up, y, Z, Math.sin(a) * 1.6)); }
+      withSlot(RED, function () { tube(B, pts, function () { return 0.45; }, { seg: 10 }); sphere(B, pts[0], 0.45, 0, 8, 10); sphere(B, pts[30], 0.45, 0, 8, 10); });
+      withSlot(PORC, function () { for (i = 0; i < 11; i++) { var b = (i / 10 - 0.5) * Math.PI * 0.92, q = at(p, X, Math.cos(b) * 3 - 1.5, up, y + s * 0.55, Z, Math.sin(b) * 1.6), n = vnorm(vadd(vmul(X, Math.cos(b) * 1.6), vmul(Z, Math.sin(b) * 3))); box(B, q, vcross(up, n), up, n, [0.27, 0.36, 0.16], 0); } });
+    }
+    jaw(-1, 1);
+    mover({ type: 'swing', c: hinge, axis: Z, amp: 0.13, freq: 9 }, function () { jaw(1.5, -1); tube(B, [at(hinge, up, 0.3), at(p, X, -1.5, up, 1.5)], function () { return 0.3; }, { seg: 8 }); box(B, at(p, X, -1.5, up, 1.5), X, up, Z, [0.3, 0.3, 1.6], 0); });
+    box(B, at(p, X, -1.8, up, -0.5), X, up, Z, [0.5, 0.85, 1.5], 0);
+    [-1, 1].forEach(function (s) { withSlot(YELLOW, function () { ellipsoid(B, at(p, X, 0.3, up, -2.1, Z, s * 0.9), X, up, Z, [1.1, 0.3, 0.55], 0, 8, 12); }); tube(B, [at(p, X, -0.2, up, -2, Z, s * 0.9), at(p, X, -0.2, up, -1.2, Z, s * 1.3)], function () { return 0.16; }, { seg: 6 }); });
+    var kc = at(p, X, -1.8, up, -0.5, Z, 2);
+    mover({ type: 'spin', c: kc, axis: Z, speed: 3 }, function () { tube(B, [vmad(kc, Z, -0.6), vmad(kc, Z, 0.5)], function () { return 0.12; }, { seg: 6 }); [-1, 1].forEach(function (s) { ring(at(kc, Z, 0.75, up, s * 0.35), up, Z, 0.3, 0.09); }); });
+    socket(id, at(p, X, -1.8, up, -0.5)); port(id, at(p, X, -2.3, up, -0.5), vmul(X, -1), 0.45);
+  }
+  function devJack(id, p) {   // a jack-in-the-box bobbing on its spring
+    var F = yawFrame(), X = F[0], up = F[1], Z = F[2], o = vmad(p, up, -1.9), tp = vmad(o, up, 1.3), hd = vmad(o, up, 4.1), pts = [];
+    withSlot(4, function () {
+      [-1, 1].forEach(function (s) { box(B, vmad(o, X, s * 1.25), X, up, Z, [0.1, 1.3, 1.35], 0); box(B, vmad(o, Z, s * 1.25), X, up, Z, [1.35, 1.3, 0.1], 0); });
+      var ld = vnorm(vmad(up, X, -0.45)); box(B, vmad(vmad(tp, X, -1.35), ld, 1.35), ld, vcross(Z, ld), Z, [1.35, 0.08, 1.35], 0);
+    });
+    box(B, vmad(o, up, -1.2), X, up, Z, [1.35, 0.12, 1.35], 0);
+    withSlot(YELLOW, function () { [-1, 1].forEach(function (s) { ellipsoid(B, vmad(o, Z, s * 1.36), X, up, Z, [0.7, 0.7, 0.08], 0, 6, 16); }); });
+    mover({ type: 'bob', c: p, axis: up, amp: 0.4, freq: 2.6 }, function () {
+      for (var i = 0; i <= 180; i++) { var a = i / 180 * Math.PI * 12; pts.push(vmad(vmad(o, up, -0.6 + i / 180 * 4), around(X, Z, a), 0.65)); }
+      withSlot(3, function () { tube(B, pts, function () { return 0.09; }, { seg: 6 }); });
+      withSlot(PORC, function () { sphere(B, hd, 1, 0, 14, 18); });
+      withSlot(RED, function () { sphere(B, vmad(hd, X, 1.05), 0.3, 0, 8, 10); tube(B, catmull([at(hd, X, 0.85, up, -0.2, Z, -0.5), at(hd, X, 0.92, up, -0.5), at(hd, X, 0.85, up, -0.2, Z, 0.5)], 8), function () { return 0.07; }, { seg: 5 }); [-1, 1].forEach(function (s) { sphere(B, at(hd, up, 0.35, Z, s * 0.95), 0.45, 0, 8, 10); }); });
+      [-1, 1].forEach(function (s) { ellipsoid(B, at(hd, X, 0.85, up, 0.35, Z, s * 0.35), X, up, Z, [0.1, 0.22, 0.13], 1, 6, 8); });
+      withSlot(LEAF, function () { lathe(B, vmad(hd, up, 0.75), up, [{ len: 0.15, r0: 0.8, r1: 0.8 }, { len: 1.5, r0: 0.6, r1: 0.05 }], 0, 18); });
+      withSlot(YELLOW, function () { sphere(B, vmad(hd, up, 2.45), 0.22, 0, 8, 10); });
+    });
+    var cc = vmad(o, Z, 1.6);
+    mover({ type: 'spin', c: cc, axis: Z, speed: 2 }, function () { tube(B, [vmad(cc, Z, -0.3), vmad(cc, Z, 0.15), at(cc, Z, 0.15, up, 0.7)], function () { return 0.09; }, { seg: 6 }); lathe(B, at(cc, Z, 0.1, up, 0.7), Z, [{ len: 0.6, r0: 0.16, r1: 0.16 }], 0, 10); });
+    socket(id, vmad(o, up, -1.2)); port(id, vmad(o, up, -1.3), [0, -1, 0], 0.5);
+  }
+  function devBalloon(id, p) {   // a hot-air balloon on a tether
+    var F = yawFrame(), X = F[0], up = F[1], Z = F[2], b = vmad(p, up, -2.3), a = pick([RED, 4, YELLOW]), c = vmad(p, up, 1.4);
+    lathe(B, vmad(p, up, -4.8), up, [{ len: 0.4, r0: 0.7, r1: 0.7 }, { len: 0.5, r0: 0.35, r1: 0.35 }]);
+    mover({ type: 'bob', c: p, axis: up, amp: 0.25, freq: 0.9 }, function () {
+      withSlot(a, function () { ellipsoid(B, c, X, up, Z, [2.2, 2.3, 2.2], 0, 18, 28); lathe(B, vmad(c, up, -2.7), up, [{ len: 1.1, r0: 0.75, r1: 1.6, cap0: false, cap1: false }], 0, 28); });
+      withSlot(PORC, function () { for (var k = 0; k < 4; k++) { var d = around(X, Z, k / 4 * Math.PI); ring(c, d, up, 2.24, 0.1); } ring(c, X, Z, 2.24, 0.12); });
+      withSlot(WOOD, function () { box(B, b, X, up, Z, [0.6, 0.45, 0.6], 0); });
+      [-1, 1].forEach(function (s) { [-1, 1].forEach(function (t) { tube(B, [at(b, X, s * 0.55, up, 0.4, Z, t * 0.55), at(c, X, s * 0.52, up, -2.65, Z, t * 0.52)], function () { return 0.04; }, { seg: 4, mat: 1 }); }); });
+      lathe(B, vmad(b, up, 0.55), up, [{ len: 0.35, r0: 0.18, r1: 0.12 }], 3, 10);
+      tube(B, [vmad(b, up, -0.4), vmad(b, up, -2.1)], function () { return 0.05; }, { seg: 5 });
+    });
+    light(vmad(b, up, 0.8), 12, [1, 0.65, 0.3]);
+    socket(id, vmad(p, up, -4.5)); port(id, vmad(p, up, -4.8), [0, -1, 0], 0.4);
+  }
+  function devDiver(id, p) {   // an old diving helmet with one big eye inside
+    var F = yawFrame(), X = F[0], up = F[1], Z = F[2];
+    withSlot(3, function () {
+      sphere(B, p, 1.8, 0, 18, 26);
+      lathe(B, vmad(p, up, -2.3), up, [{ len: 0.35, r0: 2.1, r1: 2.0 }, { len: 0.7, r0: 1.6, r1: 1.4 }], 0, 32);
+      lathe(B, vmad(p, up, 1.65), up, [{ len: 0.4, r0: 0.55, r1: 0.55 }, { len: 0.3, r0: 0.7, r1: 0.7 }], 0, 16);
+      ring(vmad(p, X, 1.62), up, Z, 1.02, 0.2);
+      [-1, 1].forEach(function (s) { ring(vmad(p, Z, 1.68 * s), X, up, 0.6, 0.14); for (var k = -1; k < 2; k++) tube(B, [at(p, X, k * 0.28, up, -0.5, Z, 1.74 * s), at(p, X, k * 0.28, up, 0.5, Z, 1.74 * s)], function () { return 0.06; }, { seg: 5 }); });
+      for (var b = 0; b < 8; b++) { sphere(B, vmad(vmad(p, up, -1.95), around(X, Z, b / 8 * Math.PI * 2 + 0.2), 1.85), 0.14, 0, 6, 8); var ba = b / 8 * Math.PI * 2; sphere(B, at(p, X, 1.78, up, Math.cos(ba) * 1.02, Z, Math.sin(ba) * 1.02), 0.11, 0, 6, 8); }
+    });
+    addEye({ c: vmad(p, X, 1.0), r: 0.98, rest: X, look: X.slice(), seed: rnd(100) });
+    vent(at(p, X, -1.6, up, 1.1), up, 3);
+    var vc = at(p, X, 0.9, up, -2.15, Z, 0);
+    withSlot(RED, function () { mover({ type: 'spin', c: vmad(vc, X, 1.3), axis: X, speed: 1 }, function () { var w = vmad(vc, X, 1.3); ring(w, up, Z, 0.35, 0.08); [up, Z].forEach(function (d) { tube(B, [vmad(w, d, -0.35), vmad(w, d, 0.35)], function () { return 0.05; }, { seg: 5 }); }); tube(B, [w, vmad(w, X, -0.4)], function () { return 0.08; }, { seg: 6 }); }); });
+    socket(id, vmad(p, up, -1)); port(id, vmad(p, up, 2.35), up, 0.45); port(id, vmad(p, up, -2.3), [0, -1, 0], 0.5);
+  }
+
   // a bird perched on a cable that pecks now and then
   function birdOn(path, k) {
     var q = path.pts[k], T = vnorm(vsub(path.pts[Math.min(k + 1, path.pts.length - 1)], path.pts[Math.max(k - 1, 0)])), up = [0, 1, 0];
@@ -604,20 +825,24 @@
     kettle: devKettle, horn: devHorn, duck: devDuck, gear: devGear, propeller: devPropeller, bulb: devBulb, plunger: devPlunger,
     spring: devSpring, bell: devBell, nose: devNose, hourglass: devHourglass,
     cup: devCup, toaster: devToaster, whisk: devWhisk, pan: devPan, plates: devPlates, clock: devClock, pendulum: devPendulum,
-    plant: devPlant, cactus: devCactus, flower: devFlower, can: devCan, toadstool: devToadstool };
+    plant: devPlant, cactus: devCactus, flower: devFlower, can: devCan, toadstool: devToadstool,
+    knot: devKnot, rings: devRings, crystals: devCrystals, helix: devHelix, ufo: devUfo, rocket: devRocket, octopus: devOctopus, snail: devSnail,
+    carousel: devCarousel, umbrella: devUmbrella, teeth: devTeeth, jack: devJack, balloon: devBalloon, diver: devDiver };
   var DEV_R = { spindle: 7, star: 8, box: 4, tassel: 6, valve: 4, cone: 4, eye: 6,
     kettle: 6, horn: 7, duck: 5, gear: 5, propeller: 6, bulb: 4, plunger: 6, spring: 5, bell: 5, nose: 5, hourglass: 5,
-    cup: 4, toaster: 4, whisk: 4, pan: 5, plates: 4, clock: 5, pendulum: 6, plant: 5, cactus: 5, flower: 6, can: 5, toadstool: 5 };
+    cup: 4, toaster: 4, whisk: 4, pan: 5, plates: 4, clock: 5, pendulum: 6, plant: 5, cactus: 5, flower: 6, can: 5, toadstool: 5,
+    knot: 5, rings: 5, crystals: 5, helix: 6, ufo: 5, rocket: 5, octopus: 6, snail: 5, carousel: 5, umbrella: 5, teeth: 5, jack: 5, balloon: 6, diver: 4 };
   // each theme: plain machine parts (c) and funny objects (q)
   var THEMES = {
-    workshop: { c: { spindle: 3, star: 0.9, box: 1, tassel: 1.2, valve: 0.9, cone: 1.3 },
-      q: { kettle: 1, horn: 1, duck: 1, gear: 1.2, propeller: 1.1, bulb: 1, plunger: 0.9, spring: 1, bell: 1, nose: 0.9, hourglass: 0.8 } },
-    kitchen: { c: { spindle: 1.5, box: 1, valve: 1.2, cone: 0.5, tassel: 0.5 },
-      q: { kettle: 2, cup: 2, toaster: 1.5, whisk: 1.3, pan: 1.3, plates: 1, duck: 0.6, bulb: 0.6, nose: 0.4 } },
-    clock: { c: { spindle: 2, star: 0.6, box: 0.8, cone: 1, tassel: 0.6 },
-      q: { clock: 2.6, pendulum: 1.6, gear: 2.6, bell: 1.5, hourglass: 1.2, spring: 0.6, bulb: 0.5 } },
-    garden: { c: { spindle: 1, valve: 1.2, tassel: 1, star: 0.5, cone: 0.4 },
-      q: { plant: 2.5, cactus: 1.5, flower: 2.2, can: 1.2, toadstool: 1.6, duck: 0.8, bulb: 0.4 } }
+    workshop: { c: { spindle: 3, star: 0.9, box: 1, tassel: 1.2, valve: 0.9, cone: 1.3, knot: 0.7, rings: 0.5, crystals: 0.5, helix: 0.6 },
+      q: { kettle: 1, horn: 1, duck: 1, gear: 1.2, propeller: 1.1, bulb: 1, plunger: 0.9, spring: 1, bell: 1, nose: 0.9, hourglass: 0.8,
+        ufo: 1, rocket: 1, diver: 1, teeth: 0.8, octopus: 0.8, jack: 0.6, rings: 0.6, umbrella: 0.4 } },
+    kitchen: { c: { spindle: 1.5, box: 1, valve: 1.2, cone: 0.5, tassel: 0.5, knot: 0.4 },
+      q: { kettle: 2, cup: 2, toaster: 1.5, whisk: 1.3, pan: 1.3, plates: 1, duck: 0.6, bulb: 0.6, nose: 0.4, teeth: 1, octopus: 0.9 } },
+    clock: { c: { spindle: 2, star: 0.6, box: 0.8, cone: 1, tassel: 0.6, knot: 0.6, helix: 0.5 },
+      q: { clock: 2.6, pendulum: 1.6, gear: 2.6, bell: 1.5, hourglass: 1.2, spring: 0.6, bulb: 0.5, rings: 1.6, carousel: 1.2, jack: 1.2 } },
+    garden: { c: { spindle: 1, valve: 1.2, tassel: 1, star: 0.5, cone: 0.4, crystals: 0.9 },
+      q: { plant: 2.5, cactus: 1.5, flower: 2.2, can: 1.2, toadstool: 1.6, duck: 0.8, bulb: 0.4, snail: 1.6, umbrella: 1, balloon: 1.2 } }
   };
   function themeAt(p) {
     if (areas.length === 1) return areas[0].t;
@@ -1513,6 +1738,12 @@
     drip: function (v, t) { tone('sine', 900, 1900, 0.08, 0.15 * v, t); },
     pop: function (v, t) { tone('sine', 500, 900, 0.07, 0.15 * v, t); },
     clunk: function (v, t) { hiss(0.15, 300, 1, 0.3 * v, t, 'lowpass'); tone('square', 120, 70, 0.12, 0.07 * v, t); },
+    chime: function (v, t) { [1047, 1319, 1568, 2093].forEach(function (f, i) { tone('sine', f, f, 1.1, 0.09 * v, t + i * 0.07); }); },
+    warble: function (v, t) { for (var i = 0; i < 5; i++) tone('sine', i % 2 ? 1100 : 600, i % 2 ? 600 : 1100, 0.14, 0.12 * v, t + i * 0.13); },
+    whoosh: function (v, t) { hiss(1.1, 500, 0.7, 0.35 * v, t); tone('sawtooth', 60, 180, 0.8, 0.05 * v, t); },
+    blub: function (v, t) { for (var i = 0; i < 4; i++) tone('sine', 220 + i * 60, 520 + i * 90, 0.1, 0.16 * v, t + i * 0.12); },
+    jingle: function (v, t) { [784, 988, 1175, 988, 1175, 1568].forEach(function (f, i) { tone('triangle', f, f, 0.28, 0.1 * v, t + i * 0.15); }); },
+    chatter: function (v, t) { for (var i = 0; i < 8; i++) hiss(0.03, 2200, 4, 0.35 * v, t + i * 0.08); },
     buzz: function (v, t) { tone('sawtooth', 160, 150, 0.4, 0.05 * v, t); }
   };
   function play(n, v) { if (!AC || !S.sound || AC.state !== 'running' || !SFX[n]) return; SFX[n](v == null ? 1 : v, AC.currentTime + 0.01); }
@@ -1551,6 +1782,10 @@
     bulb: { snd: 'zap', sparks: 30 }, minibulb: { snd: 'zap', sparks: 14 }, pan: { snd: 'sizzle', steam: 25 }, plates: { snd: 'clink' },
     clock: { snd: 'cuckoo' }, pendulum: { snd: 'tock' }, plant: { snd: 'rustle' }, flower: { snd: 'rustle' }, cactus: { snd: 'squeak' },
     can: { snd: 'drip' }, bird: { snd: 'chirp' }, eye: { snd: 'pop' }, knob: { snd: 'tick' }, valve: { snd: 'sizzle', steam: 30 },
+    knot: { snd: 'whir', spin: 1 }, rings: { snd: 'chime', spin: 1 }, crystals: { snd: 'chime', sparks: 16 }, helix: { snd: 'whir', spin: 1 },
+    ufo: { snd: 'warble', spin: 1 }, rocket: { snd: 'whoosh', steam: 40 }, octopus: { snd: 'blub' }, snail: { snd: 'squeak' },
+    carousel: { snd: 'jingle', spin: 1 }, umbrella: { snd: 'rustle', spin: 1 }, teeth: { snd: 'chatter' }, jack: { snd: 'boing' },
+    balloon: { snd: 'whoosh' }, diver: { snd: 'blub', steam: 25 },
     _: { snd: 'clunk', sparks: 18 }
   };
   function blink(e) { e.blinkAt = performance.now(); }
@@ -1559,6 +1794,8 @@
     spring: 'Spring', bell: 'Bell', nose: 'Funny face', hourglass: 'Hourglass', cup: 'Teacup', toaster: 'Toaster', whisk: 'Whisk', pan: 'Frying pan',
     plates: 'Plates', clock: 'Clock', pendulum: 'Pendulum', plant: 'Potted plant', cactus: 'Cactus', flower: 'Flower', can: 'Watering can',
     toadstool: 'Toadstool', bird: 'Bird', bolts: 'Bracket', knob: 'Knob', puffball: 'Puffball', minibulb: 'Little bulb',
+    knot: 'Knot', rings: 'Spinning rings', crystals: 'Crystals', helix: 'Double helix', ufo: 'Flying saucer', rocket: 'Rocket', octopus: 'Octopus',
+    snail: 'Snail', carousel: 'Merry-go-round', umbrella: 'Umbrella', teeth: 'Chattering teeth', jack: 'Jack-in-the-box', balloon: 'Hot-air balloon', diver: 'Diving helmet',
     beetle: 'Beetle', ladybug: 'Ladybird', robot: 'Wind-up robot' };
   function hitName(h) { return h.eye ? 'Eye' : h.crawler ? NAMES[h.crawler.kind] : NAMES[h.dev.kind] || 'Machine part'; }
   // what is under a point of the view: the nearest pokeable thing along the ray, or null
