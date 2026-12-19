@@ -1,12 +1,12 @@
 /*!
- * Pipedream v2.7.0 — fly through a generative pen-and-ink machine in 3D
+ * Pipedream v2.8.0 — fly through a generative pen-and-ink machine in 3D
  * (tubes, cables, turned parts, starbursts and eyes that watch you). WebGL1, no dependencies.
  * Inspired by art by Shaun Ford, who made the original drawing.
  * MIT License — Copyright (c) 2026 Brad Stefanov (snicker02)
  */
 (function () {
   'use strict';
-  var VERSION = '2.7.0';
+  var VERSION = '2.8.0';
 
   /* ================= random ================= */
   var R = Math.random;
@@ -1083,6 +1083,142 @@
     socket(id, vmad(p, X, -1.6)); port(id, vmad(p, X, -2), vmul(X, -1), 0.42);
   }
 
+  /* ---------- fractal objects ---------- */
+  function devSponge(id, p) {   // a Menger sponge
+    var ax = vnorm(vmad([0, 1, 0], randPerp([0, 1, 0]), 0.5)), F = frameOf(ax), X = F[0], Z = F[2], h = 1.9;
+    lathe(B, vmad(p, ax, -4.2), ax, [{ len: 0.4, r0: 0.6, r1: 0.6 }, { len: 2.4, r0: 0.2, r1: 0.2 }]);
+    function solid(x, y, z) { if (Math.min(x, y, z) < 0 || Math.max(x, y, z) > 8) return false; for (var k = 0; k < 2; k++) { if ((x % 3 === 1) + (y % 3 === 1) + (z % 3 === 1) > 1) return false; x = Math.floor(x / 3); y = Math.floor(y / 3); z = Math.floor(z / 3); } return true; }
+    var s = h / 9, A = [X, ax, Z];
+    withSlot(pick([YELLOW, BLUE, PINK, 0, 1]), function () { mover({ type: 'spin', c: p, axis: ax, speed: 0.4 }, function () {
+      for (var x = 0; x < 9; x++) for (var y = 0; y < 9; y++) for (var z = 0; z < 9; z++) {
+        if (!solid(x, y, z)) continue; var c = vmad(vmad(vmad(p, X, (2 * x - 8) * s), ax, (2 * y - 8) * s), Z, (2 * z - 8) * s);
+        for (var a = 0; a < 3; a++) for (var g = -1; g < 2; g += 2) {   // only the faces that show
+          var n = [0, 0, 0]; n[a] = g; if (solid(x + n[0], y + n[1], z + n[2])) continue;
+          var N = vmul(A[a], g), U = A[(a + 1) % 3], V = A[(a + 2) % 3], f = vmad(c, N, s); B.ensure(4); var b0 = B.cur.n;
+          [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (k) { B.vert(vmad(vmad(f, U, k[0] * s), V, k[1] * s), N, k[0] * s, k[1] * s, 0); });
+          B.tri(b0, b0 + 1, b0 + 2); B.tri(b0 + 1, b0 + 3, b0 + 2);
+        }
+      }
+    }); });
+    socket(id, vmad(p, ax, -4)); port(id, vmad(p, ax, -4.2), vmul(ax, -1), 0.45);
+  }
+  function devPyramid(id, p) {   // a Sierpinski pyramid with a glowing heart
+    var F = yawFrame(), X = F[0], up = F[1], Z = F[2], o = vmad(p, up, -1.6), slot = pick([RED, LEAF, YELLOW, BLUE]);
+    lathe(B, vmad(o, up, -1.8), up, [{ len: 0.3, r0: 0.8, r1: 0.8 }, { len: 1.2, r0: 0.3, r1: 0.3 }, { len: 0.2, r0: 2.4, r1: 2.4 }], 0, 30);
+    var top = vmad(o, up, 4.4), b = [0, 1, 2].map(function (k) { return vmad(o, around(X, Z, k * 2.0944), 3); });
+    function tet(v, k) {
+      if (k) { for (var i = 0; i < 4; i++) tet(v.map(function (q) { return vmul(vadd(q, v[i]), 0.5); }), k - 1); return; }
+      var m = vmul(vadd(vadd(v[0], v[1]), vadd(v[2], v[3])), 0.25);
+      [[0, 1, 2], [0, 2, 3], [0, 3, 1], [1, 3, 2]].forEach(function (t) {
+        var P = t.map(function (i) { return v[i]; }), n = vnorm(vcross(vsub(P[1], P[0]), vsub(P[2], P[0]))); if (vdot(n, vsub(P[0], m)) < 0) n = vmul(n, -1);
+        B.ensure(3); var b0 = B.cur.n; P.forEach(function (q, i) { B.vert(q, n, i, i === 1 ? 1 : 0, 0); }); B.tri(b0, b0 + 1, b0 + 2);
+      });
+    }
+    mover({ type: 'spin', c: o, axis: up, speed: 0.35 }, function () { withSlot(slot, function () { tet([top].concat(b), 4); }); sphere(B, vmad(o, up, 1.2), 0.42, 3, 8, 12); });
+    light(vmad(o, up, 1.2), 11);
+    socket(id, vmad(o, up, -1.6)); port(id, vmad(o, up, -1.8), [0, -1, 0], 0.45);
+  }
+  function devFlake(id, p) {   // a sphereflake: balls covered in balls covered in balls
+    var ax = randDir(), slots = pick([[BLUE, PORC, RED], [0, 3, 1], [PINK, YELLOW, BLUE], [3, 3, 3]]);
+    lathe(B, vmad(p, ax, -4), ax, [{ len: 0.4, r0: 0.55, r1: 0.55 }, { len: 2.4, r0: 0.2, r1: 0.2 }]);
+    mover({ type: 'spin', c: p, axis: ax, speed: -0.5 }, function () {
+      (function ball(c, r, d, k) {
+        withSlot(slots[k], function () { sphere(B, c, r, 0, [18, 10, 6][k], [26, 14, 8][k]); }); if (k > 1) return;
+        var F = frameOf(d);
+        for (var i = 0; i < 9; i++) { var el = i < 6 ? 0 : 0.96, a = i < 6 ? i * 1.0472 : i * 2.0944 + 0.5, e = vadd(vmul(around(F[0], F[2], a), Math.cos(el)), vmul(d, Math.sin(el))); ball(vmad(c, e, r * 1.36), r * 0.37, e, k + 1); }
+      })(p, 1.6, ax, 0);
+    });
+    socket(id, vmad(p, ax, -3.7)); port(id, vmad(p, ax, -4), vmul(ax, -1), 0.42);
+  }
+  function devFractree(id, p) {   // a tree whose every branch is a smaller tree
+    var up = [0, 1, 0], o = vmad(p, up, -3.4), tw = rnd(0.42, 0.62), fruit = pick([RED, PINK, YELLOW]);
+    withSlot(TERRA, function () { lathe(B, o, up, [{ len: 1.1, r0: 0.8, r1: 1.2 }, { len: 0.25, r0: 1.35, r1: 1.35 }], 0, 24); });
+    mover({ type: 'swing', c: vmad(o, up, 1.2), axis: randPerp(up), amp: 0.05, freq: 1.1 }, function () {
+      (function branch(q, d, s, L, k) {
+        var e = vmad(q, d, L), r = L * 0.11; withSlot(WOOD, function () { tube(B, [q, vmul(vadd(q, e), 0.5), e], function (i) { return r * (1 - i * 0.14); }, { seg: k > 2 ? 8 : 5 }); });
+        if (!k) { withSlot(chance(0.15) ? fruit : LEAF, function () { ellipsoid(B, e, d, s, vcross(d, s), [0.3, 0.17, 0.1], 0, 5, 7); }); return; }
+        withSlot(WOOD, function () { sphere(B, e, r * 0.75, 0, 5, 7); });
+        var t = vcross(d, s);   // each fork turns a quarter, so the crown fills out
+        [-1, 1].forEach(function (g) { var nd = vnorm(vadd(vmul(d, Math.cos(tw)), vmul(s, g * Math.sin(tw)))); branch(e, nd, t, L * 0.78, k - 1); });
+      })(vmad(o, up, 1.2), up, randPerp(up), 1.5, 6);
+    });
+    socket(id, vmad(o, up, 0.2)); port(id, o, [0, -1, 0], 0.5);
+  }
+  function devHilbert(id, p) {   // one pipe folded into a cube: a Hilbert curve
+    var F = yawFrame(), P = [], n = chance(0.5) ? 4 : 8, L = 5.2 / (n - 1), r = L * 0.24;
+    P = hilbertPoints(n);
+    var at3 = P.map(function (q) { var v = p; for (var t = 0; t < 3; t++) v = vmad(v, F[t], q[t] * L - 2.6); return v; }), pts = [at3[0]];
+    for (var i = 1; i < at3.length - 1; i++) { var a = at3[i - 1], c = at3[i], e = at3[i + 1]; pts.push(vadd(vmul(c, 0.7), vmul(a, 0.3)), vadd(vmul(c, 0.84), vmul(vadd(a, e), 0.08)), vadd(vmul(c, 0.7), vmul(e, 0.3))); }
+    pts.push(at3[at3.length - 1]);
+    withSlot(pick([0, 1, 3, RED, BLUE]), function () { tube(B, pts, function () { return r; }, { seg: n > 4 ? 6 : 10 }); });
+    [[0, 1], [at3.length - 1, at3.length - 2]].forEach(function (q) {   // both ends come out as ports
+      var e = at3[q[0]], d = vnorm(vsub(e, p)), m = vmad(e, d, 1); sphere(B, e, r, 0, 8, 10); tube(B, [e, m], function () { return r; }, { seg: 10 });
+      lathe(B, vmad(e, d, 0.7), d, [{ len: 0.4, r0: r, r1: 0.5 }, { len: 0.3, r0: 0.6, r1: 0.6 }]); port(id, vmad(e, d, 1.4), d, 0.42);
+    });
+    socket(id, at3[0]);
+  }
+  function hilbertPoints(n) {   // Skilling's transform: step number -> grid point, so neighbours in the list are neighbours in space
+    var bits = Math.round(Math.log(n) / Math.LN2), out = [];
+    for (var h = 0; h < n * n * n; h++) {
+      var X = [0, 0, 0], i, Q, t;
+      for (i = 0; i < bits * 3; i++) if (h >> (bits * 3 - 1 - i) & 1) X[i % 3] |= 1 << (bits - 1 - Math.floor(i / 3));
+      t = X[2] >> 1; for (i = 2; i > 0; i--) X[i] ^= X[i - 1]; X[0] ^= t;
+      for (Q = 2; Q !== n; Q <<= 1) { var M = Q - 1; for (i = 2; i >= 0; i--) { if (X[i] & Q) X[0] ^= M; else { t = (X[0] ^ X[i]) & M; X[0] ^= t; X[i] ^= t; } } }
+      out.push(X);
+    }
+    return out;
+  }
+  function devKoch(id, p) {   // Koch snowflakes turning inside each other
+    var ax = vnorm([rnd(-1, 1), rnd(-0.3, 0.3), rnd(0.3, 1)]), F = frameOf(ax), X = F[0], Z = F[2];
+    lathe(B, vmad(p, ax, -1), ax, [{ len: 2, r0: 0.22, r1: 0.22 }], 0, 12); [-1, 1].forEach(function (s) { sphere(B, vmad(p, ax, s), 0.34, 0, 8, 12); });
+    [[3.1, 3, 0.35], [2.05, 2, -0.6], [1.15, 1, 1]].forEach(function (q, j) {
+      var v = [], k; for (k = 0; k < 3; k++) v.push([Math.cos(k * 2.0944), Math.sin(k * 2.0944)]);
+      for (var it = 0; it < q[1]; it++) { var w = []; v.forEach(function (a, i) { var b = v[(i + 1) % v.length], d = [(b[0] - a[0]) / 3, (b[1] - a[1]) / 3], c = [a[0] + d[0], a[1] + d[1]]; w.push(a, c, [c[0] + d[0] * 0.5 + d[1] * 0.866, c[1] + d[1] * 0.5 - d[0] * 0.866], [c[0] + d[0], c[1] + d[1]]); }); v = w; }
+      var P = v.map(function (a) { return vmad(vmad(p, X, a[0] * q[0]), Z, a[1] * q[0]); }); P.push(P[0]);
+      withSlot([PORC, BLUE, 3][j], function () { mover({ type: 'spin', c: p, axis: ax, speed: q[2] }, function () {
+        for (var i = 0; i < P.length - 1; i++) { var d = vnorm(vsub(P[i + 1], P[i])), m = vmul(vadd(P[i], P[i + 1]), 0.5); box(B, m, d, ax, vcross(d, ax), [vdist(P[i], P[i + 1]) / 2 + 0.04, 0.16, 0.06], 0); }
+        for (k = 0; k < 3; k++) tube(B, [p, vmad(vmad(p, X, Math.cos(k * 2.0944) * q[0]), Z, Math.sin(k * 2.0944) * q[0])], function () { return 0.05; }, { seg: 5 });
+      }); });
+    });
+    lathe(B, vmad(p, ax, -4), ax, [{ len: 0.4, r0: 0.55, r1: 0.55 }, { len: 2.7, r0: 0.18, r1: 0.18 }]);
+    socket(id, vmad(p, ax, -3.7)); port(id, vmad(p, ax, -4), vmul(ax, -1), 0.42);
+  }
+  function devRomanesco(id, p) {   // a romanesco: a cauliflower made of cauliflowers
+    var up = [0, 1, 0], o = vmad(p, up, -1.8);
+    lathe(B, vmad(o, up, -1.6), up, [{ len: 0.3, r0: 0.7, r1: 0.7 }, { len: 1, r0: 0.32, r1: 0.32 }, { len: 0.2, r0: 1.9, r1: 1.9 }], 0, 28);
+    withSlot(LEAF, function () {
+      for (var k = 0; k < 7; k++) { var d = around([1, 0, 0], [0, 0, 1], k * 0.8976), l = vnorm(vmad(d, up, 0.9)), sd = vnorm(vcross(l, up)); ellipsoid(B, vmad(vmad(o, d, 2), up, 0.3), l, sd, vcross(l, sd), [1.2, 0.75, 0.1], 0, 7, 10); }
+      mover({ type: 'spin', c: p, axis: up, speed: 0.25 }, function () {
+        (function head(c, d, R, n, k) {   // buds in a golden spiral, big at the rim and tiny at the tip
+          var F = frameOf(d); lathe(B, c, d, [{ len: R * 1.5, r0: R * 0.85, r1: R * 0.1 }], 0, k ? 14 : 6);
+          for (var i = 0; i < n; i++) {
+            var t = Math.pow((i + 0.5) / n, 0.62), e = around(F[0], F[2], i * 2.39996), r = R * 0.34 * (1.06 - t * 0.85);
+            var q = vmad(vmad(c, d, R * 1.5 * t), e, R * (0.85 - 0.75 * t)), nd = vnorm(vmad(vmul(e, 0.85 * (1 - t) + 0.1), d, 0.45 + t));
+            if (k) head(q, nd, r * 1.25, 9, k - 1); else lathe(B, q, nd, [{ len: r * 2.1, r0: r * 1.15, r1: 0.005 }], 0, 5);
+          }
+        })(o, up, 2, 46, 1);
+      });
+    });
+    socket(id, vmad(o, up, -1.4)); port(id, vmad(o, up, -1.6), [0, -1, 0], 0.45);
+  }
+  function devDucks(id, p) {   // a duck on a duck on a duck on a duck
+    var F = yawFrame(), X = F[0], up = F[1], Z = F[2], c = vmad(p, up, -1.9), s = 1.75;
+    lathe(B, vmad(p, up, -4.4), up, [{ len: 0.3, r0: 0.7, r1: 0.7 }, { len: 1, r0: 0.32, r1: 0.32 }, { len: 0.2, r0: 1.7, r1: 1.7 }], 0, 28);
+    function duck(c, s) {
+      withSlot(YELLOW, function () {
+        ellipsoid(B, c, X, up, Z, [1.15 * s, 0.75 * s, 0.85 * s], 0, 12, 16);
+        var tl = vnorm(vmad(X, up, -0.8)); ellipsoid(B, at(c, X, -1.05 * s, up, 0.35 * s), tl, vcross(Z, tl), Z, [0.4 * s, 0.22 * s, 0.35 * s], 0, 7, 9);
+        sphere(B, at(c, X, 0.85 * s, up, 0.95 * s), 0.56 * s, 0, 10, 14); [-1, 1].forEach(function (g) { ellipsoid(B, at(c, X, -0.15 * s, up, 0.1 * s, Z, g * 0.8 * s), X, up, Z, [0.6 * s, 0.36 * s, 0.14 * s], 0, 7, 10); });
+      });
+      withSlot(RED, function () { ellipsoid(B, at(c, X, 1.42 * s, up, 0.88 * s), X, up, Z, [0.34 * s, 0.1 * s, 0.26 * s], 0, 6, 10); });
+      [-1, 1].forEach(function (g) { sphere(B, at(c, X, 1.22 * s, up, 1.15 * s, Z, g * 0.32 * s), 0.1 * s, 1, 6, 8); });
+    }
+    mover({ type: 'swing', c: vmad(c, up, -1.2), axis: X, amp: 0.07, freq: 1.6 }, function () {
+      for (var k = 0; k < 6; k++) { duck(c, s); c = at(c, up, s * 1.03, X, -0.32 * s); s *= 0.62; }
+    });
+    socket(id, vmad(p, up, -4.1)); port(id, vmad(p, up, -4.4), [0, -1, 0], 0.45);
+  }
+
   // a bird perched on a cable that pecks now and then
   function birdOn(path, k) {
     var q = path.pts[k], T = vnorm(vsub(path.pts[Math.min(k + 1, path.pts.length - 1)], path.pts[Math.max(k - 1, 0)])), up = [0, 1, 0];
@@ -1113,12 +1249,13 @@
     knot: devKnot, rings: devRings, crystals: devCrystals, helix: devHelix, ufo: devUfo, rocket: devRocket, octopus: devOctopus, snail: devSnail,
     carousel: devCarousel, umbrella: devUmbrella, teeth: devTeeth, jack: devJack, balloon: devBalloon, diver: devDiver,
     clam: devClam, coral: devCoral, anchor: devAnchor, jelly: devJelly, sub: devSub, blocks: devBlocks, top: devTop, stacker: devStacker, train: devTrain, teddy: devTeddy,
-    planet: devPlanet, satellite: devSatellite, dish: devDish, astro: devAstro };
+    planet: devPlanet, satellite: devSatellite, dish: devDish, astro: devAstro,
+    sponge: devSponge, pyramid: devPyramid, flake: devFlake, fractree: devFractree, hilbert: devHilbert, koch: devKoch, romanesco: devRomanesco, ducks: devDucks };
   var DEV_R = { spindle: 7, star: 8, box: 4, tassel: 6, valve: 4, cone: 4, eye: 6,
     kettle: 6, horn: 7, duck: 5, gear: 5, propeller: 6, bulb: 4, plunger: 6, spring: 5, bell: 5, nose: 5, hourglass: 5,
     cup: 4, toaster: 4, whisk: 4, pan: 5, plates: 4, clock: 5, pendulum: 6, plant: 5, cactus: 5, flower: 6, can: 5, toadstool: 5,
     knot: 5, rings: 5, crystals: 5, helix: 6, ufo: 5, rocket: 5, octopus: 6, snail: 5, carousel: 5, umbrella: 5, teeth: 5, jack: 5, balloon: 6, diver: 4,
-    clam: 5, coral: 5, anchor: 5, jelly: 5, sub: 6, blocks: 5, top: 5, stacker: 5, train: 5, teddy: 5, planet: 6, satellite: 6, dish: 5, astro: 5 };
+    clam: 5, coral: 5, anchor: 5, jelly: 5, sub: 6, blocks: 5, top: 5, stacker: 5, train: 5, teddy: 5, planet: 6, satellite: 6, dish: 5, astro: 5, sponge: 6, pyramid: 5, flake: 5.5, fractree: 6, hilbert: 5.5, koch: 5.5, romanesco: 5, ducks: 5.5 };
   // each theme: plain machine parts (c) and funny objects (q)
   var THEMES = {
     workshop: { c: { spindle: 3, star: 0.9, box: 1, tassel: 1.2, valve: 0.9, cone: 1.3, knot: 0.7, rings: 0.5, crystals: 0.5, helix: 0.6 },
@@ -1134,6 +1271,8 @@
       q: { octopus: 1.8, jelly: 2, clam: 1.8, sub: 1.5, diver: 1.6, coral: 1.5, anchor: 1, snail: 0.8, duck: 0.5 } },
     toys: { c: { spindle: 1.2, blocks: 1.5, stacker: 1, box: 0.6, knot: 0.6, cone: 0.5 },
       q: { blocks: 1.6, top: 1.6, stacker: 1.4, train: 1.8, teddy: 1.8, jack: 1.3, carousel: 1.2, teeth: 0.9, duck: 1.1, spring: 0.8, rocket: 0.6 } },
+    fractal: { c: { spindle: 1.2, sponge: 1, hilbert: 1.4, flake: 0.8, knot: 0.6, crystals: 0.6, helix: 0.4 },
+      q: { sponge: 1.6, pyramid: 1.6, flake: 1.5, fractree: 1.7, hilbert: 1.2, koch: 1.6, romanesco: 1.5, ducks: 1.5, rings: 0.5 } },
     space: { c: { spindle: 1.5, box: 0.8, crystals: 0.9, rings: 0.7, helix: 0.5, dish: 0.8 },
       q: { planet: 2.2, satellite: 2, dish: 1.3, astro: 1.8, ufo: 1.7, rocket: 1.7, rings: 0.9, bulb: 0.5 } }
   };
@@ -1342,7 +1481,7 @@
     W = S.world; H = W * 0.6;
     B = new Builder(); GB = new Builder(); marbles = []; swims = []; ports = []; occ = []; eyes = []; sockets = []; cols3 = []; movers = [];
     paths = []; devs = []; lights = []; emitters = []; plugs = []; curDev = null;
-    var TN = ['workshop', 'kitchen', 'clock', 'garden', 'sea', 'toys', 'space'];
+    var TN = ['workshop', 'kitchen', 'clock', 'garden', 'sea', 'toys', 'space', 'fractal'];
     areas = S.theme === 'mixed' ? shuffleT(TN).map(function (t) { return { t: t, p: [rnd(-W, W), rnd(-H, H) * 0.5, rnd(-W, W)] }; }) : [{ t: S.theme, p: [0, 0, 0] }];
     function shuffleT(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(R() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a.slice(0, ri(2, 4)); }
     var id = 0, cols = Math.round(S.columns * (dens < 1 ? 0.7 : 1));
@@ -1839,7 +1978,7 @@
     cam.pos = vmad(cam.pos, cam.vel, dt);
     keepNear();
   }
-  function keepNear() { var lim = [W * 1.6, H * 1.8, W * 1.6]; for (var i = 0; i < 3; i++) if (i === 1 || !S.endless) cam.pos[i] = clamp(cam.pos[i], -lim[i], lim[i]); }
+  function keepNear() { var far = S.fractal && !frac.failed ? 4 : 1.6, lim = [W * far, H * far * 1.1, W * far]; fractalBump(); for (var i = 0; i < 3; i++) if (i === 1 || !S.endless) cam.pos[i] = clamp(cam.pos[i], -lim[i], lim[i]); }
   function resetCam() { cam.s = 0; cam.yawOff = cam.pitchOff = 0; cam.vel = [0, 0, 0]; updateGlide(0); }
   function nudge(v) { cam.pos = vadd(cam.pos, v); keepNear(); }
 
@@ -1860,17 +1999,169 @@
   var EXTRA = [['#4f7f35', 0, 0.55, 0.25], ['#c23b2e', 0, 0.35, 0.7], ['#efe8da', 0, 0.25, 0.8], ['#c98a4b', 0, 0.6, 0.15],
                ['#e8b020', 0, 0.35, 0.6], ['#7a5532', 0, 0.7, 0], ['#2f74b8', 0, 0.35, 0.7], ['#dd7aa0', 0, 0.4, 0.6]];
 
+  /* ================= the fractal world: an endless fractal, computed per pixel, with the machine in a hollow inside it ================= */
+  var FRAG_DEPTH = gl.getExtension('EXT_frag_depth');
+  var FS_FRACTAL = [
+    'precision highp float; uniform vec2 uRes; uniform vec3 uF; uniform vec3 uR; uniform vec3 uU; uniform vec3 uCam; uniform float uT; uniform float uA; uniform vec3 uL;',
+    'uniform vec3 uBox; uniform float uEnd; uniform float uM; uniform float uHue; uniform float uGlowA; uniform float uTime; uniform float uFogN; uniform float uFogF; uniform float uSolid; uniform float uExpo;',
+    'uniform vec3 uBack; uniform vec3 uInk; uniform vec3 uPaper; uniform vec3 uKeyC; uniform vec3 uAmbC; uniform vec4 uPL[8]; uniform vec3 uPC[8];',
+    'float trap;',
+    'float de(vec3 p){',
+    '  vec3 b = uBox - abs(p); float cav = uEnd > 0.5 ? b.y : min(b.x, min(b.y, b.z)); if (cav > 1.5) return cav;',
+    '#if SHAPE == 0',   // temple: an endless Menger sponge
+    '  vec3 q = p / 27.0; float d = -1e3, s = 1.0, w = 1.0 + 0.5 * (0.5 - uM); trap = 0.0;',
+    '  for (int i = 0; i < 5; i++) { vec3 a = mod(q * s, 2.0) - 1.0; s *= 3.0; vec3 r = abs(1.0 - 3.0 * abs(a)); vec3 m = max(r, r.yzx); float c = (min(m.x, min(m.y, m.z)) - w) / s; if (c > d) { d = c; trap = float(i) * 0.2; } }',
+    '  d *= 27.0;',
+    '#elif SHAPE == 1',   // coral: folding space through spheres (an Apollonian packing)
+    '  vec3 q = p / 21.0; float s = 1.0, k0 = 1.08 + 0.3 * uM; trap = 1e3;',
+    '  for (int i = 0; i < 7; i++) { q = -1.0 + 2.0 * fract(0.5 * q + 0.5); float r2 = dot(q, q); trap = min(trap, r2); float k = k0 / r2; q *= k; s *= k; }',
+    '  float d = 0.25 * abs(q.y) / s * 21.0 - 0.02; trap = sqrt(trap);',
+    '#else',   // crystals: octahedra folded into octahedra
+    '  vec3 q = abs(mod(p / 17.0, 4.0) - 2.0) - 1.0; float s = 1.0, an = (uM - 0.3) * 0.5, ca = cos(an), sa = sin(an); trap = 1e3;',
+    '  for (int i = 0; i < 6; i++) { q = abs(q); if (q.x < q.y) q.xy = q.yx; if (q.x < q.z) q.xz = q.zx; if (q.y < q.z) q.yz = q.zy; q.yz = mat2(ca, sa, -sa, ca) * q.yz; q.xy = mat2(ca, sa, -sa, ca) * q.xy; trap = min(trap, length(q - vec3(0.6, 0.2, 0.0))); q = q * 2.0 - vec3(1.0, 0.0, 0.0); s *= 2.0; }',
+    '  q = abs(q); float d = (q.x + q.y + q.z - 1.0) * 0.57735 / s * 17.0;',
+    '#endif',
+    '  return max(d, cav); }',
+    'void main(){',
+    '  vec2 c2 = gl_FragCoord.xy / uRes * 2.0 - 1.0; vec3 rd = normalize(uF + uR * c2.x * uT * uA + uU * c2.y * uT);',
+    '  float t = 0.05, px = uT * 2.0 / uRes.y, h = 0.0; bool hit = false;',
+    '  for (int i = 0; i < 120; i++) { h = de(uCam + rd * t); if (h < max(0.004, t * px * 0.7)) { hit = true; break; } t += h * STEP; if (t > uFogF) break; }',
+    '  if (!hit && t < uFogF) hit = true;',
+    '  if (!hit) { gl_FragColor = vec4(uBack, 1.0); return; }',
+    '  vec3 p = uCam + rd * t; float e = max(0.01, t * px); vec2 k = vec2(1.0, -1.0);',
+    '  vec3 N = normalize(k.xyy * de(p + k.xyy * e) + k.yyx * de(p + k.yyx * e) + k.yxy * de(p + k.yxy * e) + k.xxx * de(p + k.xxx * e) + 1e-7);',
+    '  de(p); float tr = trap; if (dot(N, rd) > 0.0) N = -N;',
+    '  float ao = clamp(0.35 * de(p + N * 0.5) / 0.5 + 0.35 * de(p + N * 1.4) / 1.4 + 0.3 * de(p + N * 3.5) / 3.5, 0.0, 1.0); ao = ao * 0.85 + 0.15;',
+    '  float f = smoothstep(uFogN, uFogF, t), nl = max(dot(N, uL), 0.0);',
+    '  if (uSolid < 0.5) {',   // ink: hatching in the shade and lines where the surface turns
+    '    float lam = dot(N, uL) * 0.5 + 0.5, dk = (1.0 - lam) * 0.5 + (1.0 - ao) * 0.75; vec3 an = abs(N); vec2 uv = an.y > max(an.x, an.z) ? p.xz : an.x > an.z ? p.zy : p.xy;',
+    '    float x = (uv.x + uv.y) * 2.2, wl = fwidth(x), l = 1.0 - smoothstep(0.12 + 0.3 * dk - wl, 0.12 + 0.3 * dk + wl, abs(fract(x) - 0.5)); l = mix(l, 0.3, smoothstep(0.3, 0.7, wl)) * smoothstep(0.35, 0.6, dk);',
+    '    float ed = smoothstep(0.5, 1.2, length(fwidth(N))) * (1.0 - smoothstep(0.2, 0.7, t / uFogF));',
+    '    gl_FragColor = vec4(mix(mix(uPaper, uInk, max(l * 0.8, ed)), uBack, f), sqrt(t / uFogF)); return; }',
+    '  vec3 ca = 0.5 + 0.5 * cos(6.2832 * (uHue + tr * 0.45 + vec3(0.0, 0.12, 0.25))), cb = 0.5 + 0.5 * cos(6.2832 * (uHue + 0.42 + tr * 0.3 + vec3(0.0, 0.2, 0.4)));',
+    '  ca = mix(vec3(dot(ca, vec3(0.33))), ca, 0.8) * 0.85 + 0.12;',
+    '  vec3 V = -rd, H = normalize(uL + V); float fr = pow(1.0 - max(dot(N, V), 0.0), 4.0);',
+    '  vec3 c = ca * ((nl * 1.15 + max(dot(N, vec3(-uL.x, 0.2, -uL.z)), 0.0) * 0.35) * uKeyC * (0.35 + 0.65 * ao) + (0.3 + 0.35 * (N.y * 0.5 + 0.5)) * ao * uAmbC) + (pow(max(dot(N, H), 0.0), 60.0) * 0.5 * uKeyC + fr * 0.25 * uAmbC) * ao;',
+    '  for (int i = 0; i < 8; i++) { vec3 d = uPL[i].xyz - p; float dd = dot(d, d), w = uPL[i].w * 1.6, a = max(0.0, 1.0 - dd / (w * w)); c += uPC[i] * ca * a * a * max(dot(N, d * inversesqrt(dd + 1e-4)), 0.0) * 1.6; }',
+    '  float wv = pow(0.5 + 0.5 * sin(tr * 14.0 + length(p) * 0.12 - uTime * 0.7), 6.0);',   // light that wanders along the creases
+    '  c += cb * (pow(1.0 - ao, 3.0) * 0.9 + wv * 0.5 * (1.0 - ao * 0.6)) * uGlowA * 1.4;',
+    '  c = 1.0 - exp(-c * uExpo * 1.5);',
+    '  gl_FragColor = vec4(mix(c, uBack, f), sqrt(t / uFogF));',
+    '}'].join('\n');
+  var FS_FRPUT = (FRAG_DEPTH ? '#extension GL_EXT_frag_depth : enable\n' : '') + [   // lays the picture behind the machine, with its depth where the browser allows
+    'precision highp float; uniform sampler2D uTex; uniform vec2 uRes; uniform vec3 uF; uniform vec3 uR; uniform vec3 uU; uniform float uT; uniform float uA; uniform float uFogF; uniform vec2 uNF;',
+    'void main(){ vec2 uv = gl_FragCoord.xy / uRes; vec4 c = texture2D(uTex, uv); if (c.a > 0.998) discard;',
+    FRAG_DEPTH ? '  vec2 q = uv * 2.0 - 1.0; float z = max(0.06, c.a * c.a * uFogF / length(uF + uR * q.x * uT * uA + uU * q.y * uT)); gl_FragDepthEXT = clamp(0.5 * ((uNF.y + uNF.x) - 2.0 * uNF.y * uNF.x / z) / (uNF.y - uNF.x) + 0.5, 0.0, 1.0);' : '',
+    '  gl_FragColor = vec4(c.rgb, 1.0); }'].join('\n');
+  var SHAPES = ['temple', 'coral', 'crystal'], STEPS = ['1.0', '0.9', '0.8'];
+  var frac = { progs: {}, put: null, tex: null, fb: null, w: 0, h: 0, q: 1, last: 0, ms: 16, wait: 0, hold: 0, failed: false };
+  function fractalBox() { return [W * 1.04, H * 1.1, W * 1.04]; }
+  function fractalMorph() { return clamp(S.fmorph + 0.06 * Math.sin(animT * 0.11) * S.fbreathe, 0, 1); }
+  function drawFractal(w, h, v) {
+    var sh = Math.max(0, SHAPES.indexOf(S.fshape)), live = v.live;
+    try {
+      if (!frac.progs[sh]) frac.progs[sh] = program(VS_POST, '#extension GL_OES_standard_derivatives : enable\n#define SHAPE ' + sh + '\n#define STEP ' + STEPS[sh] + '\n' + FS_FRACTAL, ['aQ']);
+      if (!frac.put) frac.put = program(VS_POST, FS_FRPUT, ['aQ']);
+    } catch (e) { frac.failed = true; if (window.console) console.warn('Fractal world is not available here: ' + e.message); return; }
+    // live frames are computed at a lower resolution if the graphics card can't keep up; exports and recordings aren't
+    var now = performance.now(), gap = now - frac.last; frac.last = now;
+    if (live && gap < 250) {
+      frac.ms += (gap - frac.ms) * 0.08; frac.wait -= gap;
+      if (frac.wait < 0 && frac.ms > 27 && frac.q > 0.36) { frac.q = Math.max(0.35, frac.q * 0.82); frac.wait = 900; frac.hold = now + 15000; }
+      else if (frac.wait < 0 && frac.ms < 18 && frac.q < 1 && now > frac.hold) { frac.q = Math.min(1, frac.q * 1.1); frac.wait = 2500; }
+    }
+    var f = live ? S.fdetail * frac.q : 1, lim = live ? (coarsePtr ? 4e5 : 2e6) : 4e6; f = Math.min(f, Math.sqrt(lim / (w * h)));
+    var fw = Math.max(8, Math.round(w * f)), fh = Math.max(8, Math.round(h * f)), out = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    if (!frac.tex) { frac.tex = gl.createTexture(); frac.fb = gl.createFramebuffer(); }
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, frac.tex);
+    if (frac.w !== fw || frac.h !== fh) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, fw, fh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); frac.w = fw; frac.h = fh;
+      [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); });
+      [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR); });
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, frac.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, frac.tex, 0);
+    gl.bindTexture(gl.TEXTURE_2D, null); gl.viewport(0, 0, fw, fh); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    function view(u, a, b) { gl.uniform2f(u.uRes, a, b); gl.uniform3fv(u.uF, v.fd); gl.uniform3fv(u.uR, v.rt); gl.uniform3fv(u.uU, v.up); gl.uniform1f(u.uT, Math.tan(v.fov / 2)); gl.uniform1f(u.uA, w / h); gl.uniform1f(u.uFogF, v.fogF); }
+    var u = frac.progs[sh].u; gl.useProgram(frac.progs[sh].p); view(u, fw, fh);
+    gl.uniform3fv(u.uCam, cam.pos); gl.uniform3fv(u.uL, v.L); gl.uniform3fv(u.uBox, fractalBox()); gl.uniform1f(u.uEnd, S.endless ? 1 : 0); gl.uniform1f(u.uM, fractalMorph()); gl.uniform1f(u.uHue, S.fhue);
+    gl.uniform1f(u.uGlowA, S.fglow); gl.uniform1f(u.uTime, animT); gl.uniform1f(u.uFogN, v.fogN); gl.uniform1f(u.uSolid, v.solid ? 1 : 0); gl.uniform1f(u.uExpo, S.bright);
+    gl.uniform3fv(u.uBack, v.back); gl.uniform3fv(u.uInk, v.ink); gl.uniform3fv(u.uPaper, v.paper); gl.uniform3fv(u.uKeyC, v.LM.key); gl.uniform3fv(u.uAmbC, v.LM.amb);
+    gl.uniform4fv(u['uPL[0]'], v.pl.pl); gl.uniform3fv(u['uPC[0]'], v.pl.pc);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, out); gl.viewport(0, 0, w, h); gl.bindTexture(gl.TEXTURE_2D, frac.tex);
+    u = frac.put.u; gl.useProgram(frac.put.p); view(u, w, h); gl.uniform1i(u.uTex, 0); if (u.uNF) gl.uniform2f(u.uNF, 0.05, W * 8);
+    if (FRAG_DEPTH) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS); }
+    gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthFunc(gl.LESS); gl.bindTexture(gl.TEXTURE_2D, null);
+  }
+  // the same shapes on the processor, so you bump into walls instead of flying through them
+  function fractalDist(p) {
+    var bx = fractalBox(), b = [0, 1, 2].map(function (i) { return bx[i] - Math.abs(p[i]); }), cav = S.endless ? b[1] : Math.min(b[0], b[1], b[2]), m = fractalMorph(), d, i, s = 1, q, t;
+    if (cav > 1.5) return cav;
+    function mod(x, n) { return x - n * Math.floor(x / n); }
+    if (S.fshape === 'coral') {
+      q = vmul(p, 1 / 21);
+      for (i = 0; i < 7; i++) { q = q.map(function (x) { return -1 + 2 * mod(0.5 * x + 0.5, 1); }); var k = (1.08 + 0.3 * m) / vdot(q, q); q = vmul(q, k); s *= k; }
+      d = 0.25 * Math.abs(q[1]) / s * 21;
+    } else if (S.fshape === 'crystal') {
+      var a = (m - 0.3) * 0.5, c = Math.cos(a), n = Math.sin(a); q = p.map(function (x) { return Math.abs(mod(x / 17, 4) - 2) - 1; });
+      for (i = 0; i < 6; i++) { q = q.map(Math.abs).sort(function (x, y) { return y - x; }); t = [q[0], c * q[1] - n * q[2], n * q[1] + c * q[2]]; q = [(c * t[0] - n * t[1]) * 2 - 1, (n * t[0] + c * t[1]) * 2, t[2] * 2]; s *= 2; }
+      d = (Math.abs(q[0]) + Math.abs(q[1]) + Math.abs(q[2]) - 1) * 0.57735 / s * 17;
+    } else {
+      d = -1e3; var w = 1 + 0.5 * (0.5 - m);
+      for (i = 0; i < 5; i++) { var r = p.map(function (x) { return Math.abs(1 - 3 * Math.abs(mod(x / 27 * s, 2) - 1)); }); s *= 3; d = Math.max(d, (Math.min(Math.max(r[0], r[1]), Math.max(r[1], r[2]), Math.max(r[2], r[0])) - w) / s); }
+      d *= 27;
+    }
+    return Math.max(d, cav);
+  }
+  // Explore: the camera finds its own way, heading for the most open direction while it follows a slow wandering target
+  var scout = { t: 0, dir: null };
+  function updateExplore(dt) {
+    if (!S.fractal || frac.failed) { updateGlide(dt); return; }
+    if (!scout.dir) { scout.dir = camDir(); scout.t = rnd(100); }
+    scout.t += dt * S.glide / 5;
+    var t = scout.t * 0.035, goal = [Math.cos(t) * W * (1.5 + 0.9 * Math.sin(t * 1.7)), H * 1.6 * Math.sin(t * 1.3), Math.sin(t) * W * (1.5 + 0.9 * Math.sin(t * 1.7))];
+    if (S.endless) goal = [cam.pos[0] + 60, H * 2 * Math.sin(t * 1.3), cam.pos[2] + 40 * Math.sin(t)];
+    var d = scout.dir, side = perp(d), up2 = vcross(side, d), want = vnorm(vsub(goal, cam.pos)), best = null, top = -1e9;
+    for (var i = 0; i < 17; i++) {
+      var sp = i === 0 ? 0 : i < 9 ? 0.4 : 1, a = i * 0.7854 + (i > 8 ? 0.39 : 0);
+      var c = vnorm(vadd(d, vmul(vadd(vmul(side, Math.cos(a)), vmul(up2, Math.sin(a))), sp))), s = 1, mn = 9;
+      for (var j = 0; j < 9 && s < 34; j++) { var q = fractalDist(vmad(cam.pos, c, s)); mn = Math.min(mn, q + 0.6); if (q < 0.5) break; s += Math.max(q, 0.8); }
+      var sc = Math.min(s, 34) / 34 * 2 + Math.min(mn, 3) * 0.25 + vdot(c, want) * 0.75 + vdot(c, d) * 0.6; if (sc > top) { top = sc; best = c; }
+    }
+    scout.dir = vnorm(vadd(d, vmul(best, 1 - Math.pow(0.35, dt))));
+    if (Math.abs(scout.dir[1]) > 0.8) { var fl = Math.hypot(scout.dir[0], scout.dir[2]) || 1e-3, hx = fl > 0.02 ? scout.dir[0] / fl : 1, hz = fl > 0.02 ? scout.dir[2] / fl : 0; scout.dir = [hx * 0.6, scout.dir[1] > 0 ? 0.8 : -0.8, hz * 0.6]; }   // never straight up or down
+    var room = fractalDist(cam.pos), v = S.glide * clamp(room / 3, 0.45, 2.2);
+    cam.vel = vadd(cam.vel, vmul(vsub(vmul(scout.dir, v), cam.vel), 1 - Math.pow(0.1, dt)));
+    cam.pos = vmad(cam.pos, cam.vel, dt); cells.forEach(function (cell) { cam.pos = keepOut(cell, cam.pos); }); fractalBump();
+    if (performance.now() - lookHeld > 1500) { cam.yawOff *= Math.pow(0.3, dt); cam.pitchOff *= Math.pow(0.3, dt); }
+    var look = vlen(cam.vel) > 0.2 ? vnorm(cam.vel) : scout.dir; scout.look = scout.look ? vnorm(vadd(scout.look, vmul(look, 1 - Math.pow(0.15, dt)))) : camDir();
+    if (scout.yaw == null) scout.yaw = cam.yaw;
+    var ty = Math.atan2(scout.look[0], -scout.look[2]) - scout.yaw; ty = Math.atan2(Math.sin(ty), Math.cos(ty)); scout.yaw += clamp(ty * Math.min(1, dt * 4), -1.3 * dt, 1.3 * dt);
+    cam.yaw = scout.yaw + cam.yawOff; cam.pitch = clamp(Math.asin(clamp(scout.look[1], -1, 1)) + cam.pitchOff, -1.45, 1.45);
+  }
+  function fractalBump() {
+    if (!S.fractal || frac.failed) return;
+    for (var i = 0; i < 6; i++) {
+      var d = fractalDist(cam.pos), e = 0.15; if (d > 0.9) return;
+      var g = [0, 1, 2].map(function (k) { var a = cam.pos.slice(), b = cam.pos.slice(); a[k] += e; b[k] -= e; return fractalDist(a) - fractalDist(b); });
+      if (vlen(g) < 1e-6) g = vmul(cam.pos, -1);
+      cam.pos = vmad(cam.pos, vnorm(g), 0.95 - d);
+    }
+  }
+
   /* ================= drawing ================= */
-  var cw = 1, ch = 1, dpr = 1;
+  var cw = 1, ch = 1, dpr = 1, coarsePtr = matchMedia('(pointer: coarse)').matches;
   var LIGHTMODES = {
     studio: { key: [1, 1, 1], amb: [1, 1, 1], pl: 0.45, glow: 1, env: 0 },
     night: { key: [0.32, 0.37, 0.56], amb: [0.26, 0.31, 0.5], pl: 2, glow: 1.4, env: 1 },
     day: { key: [1.2, 1.08, 0.95], amb: [0.85, 0.95, 1.15], pl: 0.2, glow: 0.9, env: 2 },
     water: { key: [0.75, 1.1, 1.08], amb: [0.45, 0.95, 1.1], pl: 0.7, glow: 1.15, env: 3 },
-    space: { key: [1.15, 1.1, 1.05], amb: [0.3, 0.33, 0.55], pl: 1.1, glow: 1.3, env: 1 }
+    space: { key: [1.15, 1.1, 1.05], amb: [0.3, 0.33, 0.55], pl: 1.1, glow: 1.3, env: 1 },
+    fractal: { key: [0.95, 0.9, 0.95], amb: [0.75, 0.7, 1.05], pl: 1.1, glow: 1.2, env: 0 }
   };
   var WARM = [1, 0.86, 0.55], SUN = vnorm([0.45, 0.8, 0.35]);
-  function lightMode() { return S.style === 'ink' ? 'studio' : (LIGHTMODES[S.light] ? S.light : 'studio'); }
+  function lightMode() { return S.style === 'ink' ? 'studio' : S.fractal && !frac.failed && S.light === 'studio' ? 'fractal' : (LIGHTMODES[S.light] ? S.light : 'studio'); }
   // the eight glowing things nearest the camera (bulbs, gauges, pulses) become point lights
   function pickLights(LM) {
     var c = [];
@@ -1894,7 +2185,7 @@
     var paper = hex(S.paper), ink = hex(S.ink);
     var rt = vnorm(vcross(fd, [0, 1, 0])), upv = vcross(rt, fd);
     var solidOn = S.style !== 'ink', mode = lightMode(), LM = LIGHTMODES[mode];
-    var back = !solidOn ? paper : mode === 'night' ? vadd(vmul(hex(S.backdrop), 0.22), [0.015, 0.022, 0.05]) : mode === 'day' ? [0.82, 0.88, 0.9] : mode === 'water' ? [0.02, 0.2, 0.26] : mode === 'space' ? [0.012, 0.014, 0.032] : hex(S.backdrop);
+    var back = !solidOn ? paper : mode === 'night' ? vadd(vmul(hex(S.backdrop), 0.22), [0.015, 0.022, 0.05]) : mode === 'day' ? [0.82, 0.88, 0.9] : mode === 'water' ? [0.02, 0.2, 0.26] : mode === 'space' ? [0.012, 0.014, 0.032] : mode === 'fractal' ? [0, 0.12, 0.25].map(function (o) { return 0.04 + 0.08 * (0.5 + 0.5 * Math.cos(6.2832 * (S.fhue + 0.5 + o))); }) : hex(S.backdrop);
     // ink: the light rides with the camera like an illustrator's; solid: one fixed sun so the machine stays put while you fly
     var LIGHT = !solidOn ? vnorm(vadd(vadd(vmul(rt, -0.5), vmul(upv, 0.75)), vmul(fd, -0.45)))
       : mode === 'day' ? SUN : vnorm(vmad(vnorm([-0.45, 0.8, 0.4]), vmad(vmul(rt, -0.5), fd, -0.6), 0.35));
@@ -1911,6 +2202,7 @@
       gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
+    if (S.fractal && !frac.failed) drawFractal(w, h, { fd: fd, rt: rt, up: upv, fov: fov, fogN: fogFar() * 0.35, fogF: fogFar() * 1.25, L: LIGHT, LM: LM, back: back, ink: ink, paper: paper, solid: solidOn, pl: pickLights(LM), live: w === cv.width && h === cv.height && !rec });
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
     var fogF = fogFar(), fogN = fogF * 0.12, L8 = pickLights(LM), glow = vmul(WARM, LM.glow);
     function common(P, out) {
@@ -2171,7 +2463,8 @@
     ufo: { snd: 'warble', spin: 1 }, rocket: { snd: 'whoosh', steam: 40 }, octopus: { snd: 'blub' }, snail: { snd: 'squeak' },
     carousel: { snd: 'jingle', spin: 1 }, umbrella: { snd: 'rustle', spin: 1 }, teeth: { snd: 'chatter' }, jack: { snd: 'boing' },
     balloon: { snd: 'whoosh' }, diver: { snd: 'blub', steam: 25 },
-    marble: { snd: 'jingle' }, clam: { snd: 'blub' }, coral: { snd: 'blub', steam: 18 }, anchor: { snd: 'clunk' }, jelly: { snd: 'warble' }, sub: { snd: 'blub', steam: 25 },
+    sponge: { snd: 'chime', spin: 1 }, pyramid: { snd: 'warble', spin: 1 }, flake: { snd: 'jingle', spin: 1 }, fractree: { snd: 'jingle' }, hilbert: { snd: 'warble' }, koch: { snd: 'chime', spin: 1 },
+    romanesco: { snd: 'boing', spin: 1 }, ducks: { snd: 'squeak' }, marble: { snd: 'jingle' }, clam: { snd: 'blub' }, coral: { snd: 'blub', steam: 18 }, anchor: { snd: 'clunk' }, jelly: { snd: 'warble' }, sub: { snd: 'blub', steam: 25 },
     blocks: { snd: 'clunk' }, top: { snd: 'whir', spin: 1 }, stacker: { snd: 'boing' }, train: { snd: 'choo', steam: 20 }, teddy: { snd: 'squeak' },
     planet: { snd: 'chime', spin: 1 }, satellite: { snd: 'beep', spin: 1 }, dish: { snd: 'beep', spin: 1 }, astro: { snd: 'beep' },
     _: { snd: 'clunk', sparks: 18 }
@@ -2184,6 +2477,7 @@
     toadstool: 'Toadstool', bird: 'Bird', bolts: 'Bracket', knob: 'Knob', puffball: 'Puffball', minibulb: 'Little bulb',
     knot: 'Knot', rings: 'Spinning rings', crystals: 'Crystals', helix: 'Double helix', ufo: 'Flying saucer', rocket: 'Rocket', octopus: 'Octopus',
     snail: 'Snail', carousel: 'Merry-go-round', umbrella: 'Umbrella', teeth: 'Chattering teeth', jack: 'Jack-in-the-box', balloon: 'Hot-air balloon', diver: 'Diving helmet',
+    sponge: 'Menger sponge', pyramid: 'Sierpinski pyramid', flake: 'Sphereflake', fractree: 'Fractal tree', hilbert: 'Hilbert pipe', koch: 'Koch snowflakes', romanesco: 'Romanesco', ducks: 'Ducks on ducks',
     marble: 'Marble run', clam: 'Giant clam', coral: 'Coral', anchor: 'Anchor', jelly: 'Jellyfish', sub: 'Submarine', blocks: 'Toy blocks', top: 'Humming top', stacker: 'Stacking rings',
     train: 'Toy train', teddy: 'Teddy bear', planet: 'Planet', satellite: 'Satellite', dish: 'Radar dish', astro: 'Astronaut', fish: 'Fish', plane: 'Toy plane', probe: 'Space probe',
     beetle: 'Beetle', ladybug: 'Ladybird', robot: 'Wind-up robot' };
@@ -2408,7 +2702,7 @@
         movers: cells[0].movers.length, devices: cells[0].devs.length, pulses: cells[0].flows.length, critters: cells[0].crawlers.length };
       if (S.mode !== 'fly') resetCam(); else keepNear();
     }
-    if (S.mode === 'fly') updateFly(dt); else if (S.mode !== 'ride') updateGlide(dt);
+    if (S.mode === 'fly') updateFly(dt); else if (S.mode === 'explore') updateExplore(dt); else if (S.mode !== 'ride') updateGlide(dt);
     manageCells();
     visCells = visibleCells();
     window.pipedream.stats.cells = cells.length; window.pipedream.stats.visible = visCells.length;
@@ -2429,6 +2723,11 @@
   function typing(t) { return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); }
   function goRide() { sayRide(); if (S.mode === 'ride') hopOn(); else setMode('ride'); }   // R: climb aboard, then hop to the next one
   function sayRide() { say(coarse ? 'Riding · drag to look around · double-tap to get off' : 'Riding · drag to look around · R for the next ride · G to get off, or just fly away', 5000); }
+  function goExplore() {   // X: let the camera wander through the fractal
+    if (S.mode === 'explore') { setMode('glide'); return; }
+    if (!kit.get('fractal')) { kit.set('fractal', true); kit.commit(); }
+    setMode('explore'); say(coarse ? 'Exploring · drag to look around · double-tap to stop' : 'Exploring · drag to look around · X or G to stop, or just fly away', 5000);
+  }
   function setMode(m) { if (S.mode === m) return; explicitUntil = performance.now() + 400; kit.set('mode', m); kit.commit(); }
   var MOVE = { w: 1, a: 1, s: 1, d: 1, arrowup: 1, arrowdown: 1, arrowleft: 1, arrowright: 1, ' ': 1, c: 1, pageup: 1, pagedown: 1 };
   document.addEventListener('keydown', function (e) {
@@ -2443,6 +2742,7 @@
     }
     if (k === 'g') { setMode(S.mode === 'glide' ? 'fly' : 'glide'); return; }
     if (k === 'r') { goRide(); return; }
+    if (k === 'x') { goExplore(); return; }
     if (k === 'm') { setSound(!kit.get('sound')); return; }
     if (k === 'enter' && pending && !(e.target && e.target.tagName === 'BUTTON')) { e.preventDefault(); applyPending(); }
   });
@@ -2515,7 +2815,7 @@
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('wheel', function (e) { e.preventDefault(); setMode('fly'); nudge(vmul(camDir(), -e.deltaY * 0.02 * S.speed / 12)); }, { passive: false });
 
-  var coarse = matchMedia('(pointer: coarse)').matches;
+  var coarse = coarsePtr;
   hint.textContent = coarse ? 'drag to look · tap things to poke them · pinch to fly · double-tap: glide / fly'
     : 'drag to look · click things to poke them · WASD / arrows fly · Space / C up, down · G glide · R ride';
   setTimeout(function () { hint.classList.add('on'); }, 600); setTimeout(function () { hint.classList.remove('on'); }, 6500);
@@ -2597,9 +2897,9 @@
   /* ================= kit ================= */
   var kit = SnickerKit.create({
     app: 'Pipedream', version: VERSION, viewer: viewer,
-    about: 'Fly through a generative machine: turned columns, tubes with couplings, coiled cables, teapots, rubber ducks, spinning gears, bells, light bulbs, marble runs and eyes that turn to watch you. Poke something and the reaction runs down its pipes; press Ride to travel on a pulse, a creature or a marble. Every pipe and wire is plugged in at both ends. Every seed is a new machine. Inspired by art by Shaun Ford, who made the original pen-and-ink drawing. Record videos from Export.',
+    about: 'Fly through a generative machine: turned columns, tubes with couplings, coiled cables, teapots, rubber ducks, spinning gears, bells, light bulbs, marble runs and eyes that turn to watch you. Poke something and the reaction runs down its pipes; press Ride to travel on a pulse, a creature or a marble; switch on the Fractal world and explore an endless fractal around it all. Every pipe and wire is plugged in at both ends. Every seed is a new machine. Inspired by art by Shaun Ford, who made the original pen-and-ink drawing. Record videos from Export.',
     credit: 'Inspired by art by Shaun Ford · Created with help from Claude AI',
-    keys: [['W A S D / arrows', 'Fly'], ['Space / C', 'Up / down'], ['Shift', 'Faster'], ['G', 'Glide / fly'], ['R', 'Ride along / next ride'], ['M', 'Sound on / off'], ['Enter', 'Apply pending changes']],
+    keys: [['W A S D / arrows', 'Fly'], ['Space / C', 'Up / down'], ['Shift', 'Faster'], ['G', 'Glide / fly'], ['R', 'Ride along / next ride'], ['X', 'Explore the fractal world'], ['M', 'Sound on / off'], ['Enter', 'Apply pending changes']],
     sections: [
       { id: 'machine', title: 'Machine', icon: 'shape', params: [
         { id: 'seed', label: 'Seed', value: 1977, min: 1, max: 99999, int: true, norand: true },
@@ -2609,7 +2909,7 @@
         { id: 'columns', label: 'Columns', value: 4, min: 0, max: 8, int: true },
         { id: 'world', label: 'World size', value: 60, min: 25, max: 140, int: true },
         { id: 'quirky', label: 'Quirky objects', value: 0.55, min: 0, max: 1, step: 0.01, wide: true },
-        { id: 'theme', label: 'Theme', value: 'mixed', options: [{ value: 'mixed', label: 'Mixed areas' }, { value: 'workshop', label: 'Workshop' }, { value: 'kitchen', label: 'Kitchen' }, { value: 'clock', label: 'Clock tower' }, { value: 'garden', label: 'Greenhouse' }, { value: 'sea', label: 'Underwater' }, { value: 'toys', label: 'Toy box' }, { value: 'space', label: 'Space station' }], wide: true },
+        { id: 'theme', label: 'Theme', value: 'mixed', options: [{ value: 'mixed', label: 'Mixed areas' }, { value: 'workshop', label: 'Workshop' }, { value: 'kitchen', label: 'Kitchen' }, { value: 'clock', label: 'Clock tower' }, { value: 'garden', label: 'Greenhouse' }, { value: 'sea', label: 'Underwater' }, { value: 'toys', label: 'Toy box' }, { value: 'space', label: 'Space station' }, { value: 'fractal', label: 'Fractal' }], wide: true },
         { id: 'endless', label: 'Endless world', value: false, norand: true, wide: true },
         { id: 'confirm', label: 'Confirm changes before applying', value: localStorage.getItem(CKEY) !== '0', norand: true, wide: true },
         { id: 'newMachine', label: 'New machine', run: explicit(function (k) { k.set('seed', 1 + Math.floor(Math.random() * 99999)); k.commit(); }) }
@@ -2644,6 +2944,16 @@
         { id: 'bright', label: 'Brightness', value: 1, min: 0.3, max: 2.5, step: 0.01 },
         { id: 'light', label: 'Lighting', value: 'studio', options: [{ value: 'studio', label: 'Studio' }, { value: 'night', label: 'Night' }, { value: 'day', label: 'Day sky' }, { value: 'water', label: 'Underwater' }, { value: 'space', label: 'Space' }], wide: true }
       ] },
+      { id: 'fractal', title: 'Fractal', icon: 'sparkle', params: [
+        { id: 'fractal', label: 'Fractal world', value: false, norand: true, wide: true },
+        { id: 'goExplore', label: 'Explore it', run: explicit(function () { goExplore(); }) },
+        { id: 'fshape', label: 'Shape', value: 'temple', options: [{ value: 'temple', label: 'Temple' }, { value: 'coral', label: 'Coral' }, { value: 'crystal', label: 'Crystals' }], wide: true },
+        { id: 'fmorph', label: 'Morph', value: 0.5, min: 0, max: 1, step: 0.01, wide: true },
+        { id: 'fhue', label: 'Colours', value: 0.62, min: 0, max: 1, step: 0.01 },
+        { id: 'fglow', label: 'Glow', value: 0.6, min: 0, max: 1.5, step: 0.01 },
+        { id: 'fbreathe', label: 'Breathing', value: 0.5, min: 0, max: 1, step: 0.01 },
+        { id: 'fdetail', label: 'Sharpness', value: coarsePtr ? 0.5 : 0.75, min: 0.3, max: 1, step: 0.01, norand: true }
+      ] },
       { id: 'life', title: 'Life', icon: 'anim', params: [
         { id: 'poke', label: 'Poke objects', value: true, norand: true, wide: true },
         { id: 'chain', label: 'Chain reactions', value: 4, min: 0, max: 10, int: true, wide: true },
@@ -2655,7 +2965,7 @@
         { id: 'volume', label: 'Volume', value: 0.5, min: 0, max: 1, step: 0.01 }
       ] },
       { id: 'flight', title: 'Flight', icon: 'camera', params: [
-        { id: 'mode', label: 'Camera', value: 'glide', options: [{ value: 'glide', label: 'Glide' }, { value: 'fly', label: 'Fly' }, { value: 'ride', label: 'Ride' }], norand: true, wide: true },
+        { id: 'mode', label: 'Camera', value: 'glide', options: [{ value: 'glide', label: 'Glide' }, { value: 'fly', label: 'Fly' }, { value: 'ride', label: 'Ride' }, { value: 'explore', label: 'Explore' }], norand: true, wide: true },
         { id: 'rideOn', label: 'Ride on', value: 'pulse', options: [{ value: 'pulse', label: 'Pulse' }, { value: 'creature', label: 'Creature' }, { value: 'marble', label: 'Marble' }], norand: true, wide: true },
         { id: 'nextRide', label: 'Next ride', run: explicit(function () { goRide(); }) },
         { id: 'glide', label: 'Glide speed', value: 5, min: 0, max: 30, step: 0.1 },
@@ -2684,6 +2994,9 @@
       { name: 'Under the sea', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'water', theme: 'sea', metals: 'brass', quirky: 0.7, critters: 30, fog: 0.5, grain: 0.1, vignette: 0.4 }); }) },
       { name: 'Toy box', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'day', theme: 'toys', metals: 'enamel', quirky: 0.75, marbles: 5, fog: 0.4, grain: 0.1, vignette: 0.2 }); }) },
       { name: 'Space station', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'space', theme: 'space', metals: 'steel', quirky: 0.7, pulses: 0.6, fog: 0.35, grain: 0.1, vignette: 0.4 }); }) },
+      { name: 'Fractal temple', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'studio', theme: 'fractal', metals: 'brass', quirky: 0.7, fractal: true, mode: 'explore', glide: 8, fshape: 'temple', fmorph: 0.5, fhue: 0.62, fglow: 0.6, fog: 0.25, grain: 0.1, vignette: 0.35 }); }) },
+      { name: 'Fractal reef', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'studio', theme: 'fractal', metals: 'bone', quirky: 0.7, fractal: true, mode: 'explore', glide: 8, fshape: 'coral', fmorph: 0.4, fhue: 0.95, fglow: 0.7, fog: 0.25, grain: 0.1, vignette: 0.35 }); }) },
+      { name: 'Fractal crystals', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'studio', theme: 'fractal', metals: 'steel', quirky: 0.7, fractal: true, mode: 'explore', glide: 8, fshape: 'crystal', fmorph: 0.3, fhue: 0.3, fglow: 0.8, fog: 0.25, grain: 0.1, vignette: 0.35 }); }) },
       { name: 'Endless journey', run: explicit(function (k) { k.setAll({ endless: true, theme: 'mixed', mode: 'glide', glide: 8 }); }) },
       { name: 'Dense machine', run: explicit(function (k) { k.setAll({ devices: 170, small: 160, cables: 140, hair: 40, columns: 6, couplings: 0.8, gadgets: 0.7, world: 60 }); }) },
       { name: 'Sparse', run: explicit(function (k) { k.setAll({ devices: 18, small: 10, cables: 12, hair: 5, eyes: 3, columns: 1, gadgets: 0.2 }); }) }
@@ -2721,8 +3034,9 @@
     },
     onChange: function (id, v) {
       if (id === 'confirm') { localStorage.setItem(CKEY, v ? '1' : '0'); if (!v) applyPending(); return; }
-      if (id === 'mode') { cam.vel = [0, 0, 0]; ride = null; if (v !== 'fly') { cam.yawOff = cam.pitchOff = 0; } showRide(); return; }
+      if (id === 'mode') { cam.vel = [0, 0, 0]; ride = null; scout.dir = scout.look = scout.yaw = null; if (v !== 'fly') { cam.yawOff = cam.pitchOff = 0; } showRide(); return; }
       if (id === 'rideOn') { ride = null; return; }
+      if (id === 'fractal') { if (!v) setTimeout(function () { if (!kit.get('fractal') && kit.get('mode') === 'explore') setMode('glide'); }, 0); return; }
       if (id === 'theme') setTimeout(function () { themeLight(v); }, 0);
       if (id === 'sound') { localStorage.setItem(SKEY, v ? '1' : '0'); showSound(); if (v) audioOn(); return; }
       if (!GEO[id]) return;
@@ -2732,8 +3046,11 @@
     }
   });
   // the sea and space themes bring their own lighting, and put it back when you leave them
+  var lastTheme = 'mixed';
   function themeLight(v) {
     if (kit.get('theme') !== v) return;
+    var was = lastTheme; lastTheme = v;   // the fractal theme switches its world on, and off again afterwards
+    if (v !== was && (v === 'fractal' || was === 'fractal') && kit.get('fractal') !== (v === 'fractal')) { kit.set('fractal', v === 'fractal'); kit.commit(); }
     var own = { sea: 'water', space: 'space' }[v], now = kit.get('light');
     if (own ? now !== own : now === 'water' || now === 'space') { kit.set('light', own || 'studio'); kit.commit(); }
   }
