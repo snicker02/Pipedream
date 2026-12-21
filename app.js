@@ -1,12 +1,12 @@
 /*!
- * Pipedream v2.8.0 — fly through a generative pen-and-ink machine in 3D
+ * Pipedream v2.9.0 — fly through a generative pen-and-ink machine in 3D
  * (tubes, cables, turned parts, starbursts and eyes that watch you). WebGL1, no dependencies.
  * Inspired by art by Shaun Ford, who made the original drawing.
  * MIT License — Copyright (c) 2026 Brad Stefanov (snicker02)
  */
 (function () {
   'use strict';
-  var VERSION = '2.8.0';
+  var VERSION = '2.9.0';
 
   /* ================= random ================= */
   var R = Math.random;
@@ -1891,7 +1891,7 @@
   })();
   var marbleMesh = {}; MARBLES.forEach(function (sl) { var b = new Builder(); b.slot = sl; sphere(b, [0, 0, 0], 1, 0, 12, 16); marbleMesh[sl] = upload(b)[0]; });
   var cells = [], visCells = [], lastBuild = 0, particles = [];
-  function disposeCell(c) { freeMesh(c.world); freeMesh(c.glass); c.movers.forEach(function (m) { freeMesh(m.mesh); }); }
+  function disposeCell(c) { freeMesh(c.world); freeMesh(c.glass); c.movers.forEach(function (m) { if (!m.shared) freeMesh(m.mesh); }); }
   // one block of machine; the endless world is a grid of these, each with its own seed
   function makeCell(i, j) {
     genI = i; genJ = j; dens = S.endless ? 0.5 : 1;
@@ -1911,7 +1911,7 @@
   function camCell() { return [Math.floor((cam.pos[0] + W) / (2 * W)), Math.floor((cam.pos[2] + W) / (2 * W))]; }
   function fogFar() { return W * (0.55 + 2.2 * (1 - (S.endless ? Math.max(S.fog, 0.55) : S.fog))); }
   function manageCells() {
-    if (!S.endless) return;
+    if (S.rube || !S.endless) return;
     var cc = camCell();
     cells = cells.filter(function (c) { var keep = Math.abs(c.i - cc[0]) <= 2 && Math.abs(c.j - cc[1]) <= 2; if (!keep) disposeCell(c); return keep; });
     var reach = fogFar() + W * 0.25, want = null, wd = 1e9;
@@ -1922,6 +1922,7 @@
     if (want && (wd === 0 || performance.now() - lastBuild > 400)) { cells.push(makeCell(want[0], want[1])); lastBuild = performance.now(); }
   }
   function visibleCells() {
+    if (S.rube) { var rf = fogFar(); return cells.filter(function (c) { return vdist(c.mid, cam.pos) - c.rad < rf; }); }
     if (!S.endless) return cells;
     // only blocks inside the fog and inside the camera's sideways view (with a margin)
     var f = camDir(), far = fogFar() * 1.02, hf = vnorm([f[0], 0, f[2]]);
@@ -1978,7 +1979,7 @@
     cam.pos = vmad(cam.pos, cam.vel, dt);
     keepNear();
   }
-  function keepNear() { var far = S.fractal && !frac.failed ? 4 : 1.6, lim = [W * far, H * far * 1.1, W * far]; fractalBump(); for (var i = 0; i < 3; i++) if (i === 1 || !S.endless) cam.pos[i] = clamp(cam.pos[i], -lim[i], lim[i]); }
+  function keepNear() { var far = S.fractal && !frac.failed ? 4 : 1.6, lim = [W * far, H * far * 1.1, W * far]; fractalBump(); for (var i = 0; i < 3; i++) if (i === 1 || !wide()) cam.pos[i] = clamp(cam.pos[i], -lim[i], lim[i]); }
   function resetCam() { cam.s = 0; cam.yawOff = cam.pitchOff = 0; cam.vel = [0, 0, 0]; updateGlide(0); }
   function nudge(v) { cam.pos = vadd(cam.pos, v); keepNear(); }
 
@@ -2084,7 +2085,7 @@
     gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     function view(u, a, b) { gl.uniform2f(u.uRes, a, b); gl.uniform3fv(u.uF, v.fd); gl.uniform3fv(u.uR, v.rt); gl.uniform3fv(u.uU, v.up); gl.uniform1f(u.uT, Math.tan(v.fov / 2)); gl.uniform1f(u.uA, w / h); gl.uniform1f(u.uFogF, v.fogF); }
     var u = frac.progs[sh].u; gl.useProgram(frac.progs[sh].p); view(u, fw, fh);
-    gl.uniform3fv(u.uCam, cam.pos); gl.uniform3fv(u.uL, v.L); gl.uniform3fv(u.uBox, fractalBox()); gl.uniform1f(u.uEnd, S.endless ? 1 : 0); gl.uniform1f(u.uM, fractalMorph()); gl.uniform1f(u.uHue, S.fhue);
+    gl.uniform3fv(u.uCam, cam.pos); gl.uniform3fv(u.uL, v.L); gl.uniform3fv(u.uBox, fractalBox()); gl.uniform1f(u.uEnd, wide() ? 1 : 0); gl.uniform1f(u.uM, fractalMorph()); gl.uniform1f(u.uHue, S.fhue);
     gl.uniform1f(u.uGlowA, S.fglow); gl.uniform1f(u.uTime, animT); gl.uniform1f(u.uFogN, v.fogN); gl.uniform1f(u.uSolid, v.solid ? 1 : 0); gl.uniform1f(u.uExpo, S.bright);
     gl.uniform3fv(u.uBack, v.back); gl.uniform3fv(u.uInk, v.ink); gl.uniform3fv(u.uPaper, v.paper); gl.uniform3fv(u.uKeyC, v.LM.key); gl.uniform3fv(u.uAmbC, v.LM.amb);
     gl.uniform4fv(u['uPL[0]'], v.pl.pl); gl.uniform3fv(u['uPC[0]'], v.pl.pc);
@@ -2096,7 +2097,7 @@
   }
   // the same shapes on the processor, so you bump into walls instead of flying through them
   function fractalDist(p) {
-    var bx = fractalBox(), b = [0, 1, 2].map(function (i) { return bx[i] - Math.abs(p[i]); }), cav = S.endless ? b[1] : Math.min(b[0], b[1], b[2]), m = fractalMorph(), d, i, s = 1, q, t;
+    var bx = fractalBox(), b = [0, 1, 2].map(function (i) { return bx[i] - Math.abs(p[i]); }), cav = wide() ? b[1] : Math.min(b[0], b[1], b[2]), m = fractalMorph(), d, i, s = 1, q, t;
     if (cav > 1.5) return cav;
     function mod(x, n) { return x - n * Math.floor(x / n); }
     if (S.fshape === 'coral') {
@@ -2170,6 +2171,7 @@
       cell.flows.forEach(function (f) { var r = 5 + f.path.r * 9; (f.ps || []).forEach(function (q) { c.push([vdist(q.p, cam.pos) / r, q.p, r, f.col]); }); });
     });
     waves.forEach(function (w) { c.push([vdist(w.q.p, cam.pos) / 30, w.q.p, 14, [1.6, 1.2, 0.5]]); });
+    if (S.rube && rube && rube.f) c.push([0, vadd(rube.f, [0, 2.6, 0]), 15, [1.5, 1.3, 1]]);   // a light that travels with the ball
     c.sort(function (a, b) { return a[0] - b[0]; });
     var pl = new Float32Array(32), pc = new Float32Array(24);
     for (var i = 0; i < 8; i++) {
@@ -2236,7 +2238,7 @@
       var um = P.u.uModel;
       visCells.forEach(function (cell) {
         gl.uniformMatrix4fv(um, false, cell.model); cell.world.forEach(draw);
-        cell.movers.forEach(function (m) { if (!m.mesh) return; gl.uniformMatrix4fv(um, false, m.mat || IDENT); m.mesh.forEach(draw); });
+        cell.movers.forEach(function (m) { if (!m.mesh || m.hide) return; gl.uniformMatrix4fv(um, false, m.mat || IDENT); m.mesh.forEach(draw); });
         cell.crawlers.forEach(function (c) { if (!c.mat) return; gl.uniformMatrix4fv(um, false, c.mat); CRIT[c.kind].forEach(draw); });
         cell.swims.forEach(function (c) { if (!c.mat || vdist(c.pos, cam.pos) > fogF) return; gl.uniformMatrix4fv(um, false, c.mat); CRIT[c.mesh].forEach(draw); });
       });
@@ -2370,6 +2372,7 @@
 
   /* ================= sound: everything is synthesised, nothing to download ================= */
   var AC = null, master, noiseBuf, whirG, humG, amb = { tick: 0, tock: 0 };
+  var rollG = null;
   function audioOn() {
     if (AC) { if (AC.state === 'suspended' && S.sound) AC.resume(); return; }
     if (!S.sound) return;
@@ -2379,7 +2382,8 @@
     var nd = noiseBuf.getChannelData(0); for (var i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
     var ns = AC.createBufferSource(); ns.buffer = noiseBuf; ns.loop = true;
     var bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 700; bp.Q.value = 1.5;
-    whirG = AC.createGain(); whirG.gain.value = 0; ns.connect(bp); bp.connect(whirG); whirG.connect(master); ns.start();
+    whirG = AC.createGain(); whirG.gain.value = 0; ns.connect(bp); bp.connect(whirG); whirG.connect(master);
+    var rl = AC.createBiquadFilter(); rl.type = 'lowpass'; rl.frequency.value = 260; rollG = AC.createGain(); rollG.gain.value = 0; ns.connect(rl); rl.connect(rollG); rollG.connect(master); ns.start();
     var o1 = AC.createOscillator(), o2 = AC.createOscillator(); o1.frequency.value = 55; o2.type = 'triangle'; o2.frequency.value = 110.4;
     humG = AC.createGain(); humG.gain.value = 0; o1.connect(humG); o2.connect(humG); humG.connect(master); o1.start(); o2.start();
   }
@@ -2421,13 +2425,24 @@
     choo: function (v, t) { [0, 0.28].forEach(function (d) { tone('square', 466, 460, 0.2, 0.04 * v, t + d); tone('square', 587, 580, 0.2, 0.04 * v, t + d); hiss(0.2, 1500, 1, 0.08 * v, t + d); }); },
     beep: function (v, t) { [0, 0.16, 0.32].forEach(function (d, i) { tone('sine', i === 1 ? 1320 : 990, i === 1 ? 1320 : 990, 0.09, 0.13 * v, t + d); }); },
     chatter: function (v, t) { for (var i = 0; i < 8; i++) hiss(0.03, 2200, 4, 0.35 * v, t + i * 0.08); },
+    note: function (v, t, f) { tone('sine', f, f, 0.9, 0.2 * v, t); tone('sine', f * 4, f * 4, 0.25, 0.05 * v, t); hiss(0.03, 2500, 2, 0.12 * v, t); },
+    knock: function (v, t, f) { f = f || 480; tone('sine', f, f * 0.8, 0.08, 0.2 * v, t); hiss(0.04, 1800, 3, 0.25 * v, t); },
+    boom: function (v, t) { hiss(1.3, 160, 0.6, 0.9 * v, t, 'lowpass'); tone('sine', 110, 34, 0.7, 0.4 * v, t); hiss(0.2, 1500, 0.7, 0.25 * v, t); },
+    bang: function (v, t) { hiss(0.16, 1600, 0.6, 0.6 * v, t); tone('square', 320, 80, 0.08, 0.1 * v, t); },
+    drum: function (v, t) { tone('sine', 210, 80, 0.32, 0.35 * v, t); hiss(0.08, 700, 1, 0.18 * v, t); },
+    click: function (v, t) { hiss(0.03, 3200, 3, 0.3 * v, t); tone('square', 900, 600, 0.03, 0.05 * v, t + 0.05); },
+    snap: function (v, t) { hiss(0.05, 2600, 1.2, 0.6 * v, t); tone('triangle', 700, 240, 0.12, 0.12 * v, t); },
+    punch: function (v, t) { tone('sine', 170, 60, 0.18, 0.4 * v, t); hiss(0.07, 900, 1, 0.35 * v, t); tone('sine', 420, 180, 0.4, 0.08 * v, t + 0.03); },
+    chug: function (v, t) { hiss(0.12, 700, 0.8, 0.3 * v, t); },
+    blip: function (v, t, f) { tone('sine', f || 900, f || 900, 0.12, 0.16 * v, t); },
     buzz: function (v, t) { tone('sawtooth', 160, 150, 0.4, 0.05 * v, t); }
   };
-  function play(n, v) { if (!AC || !S.sound || AC.state !== 'running' || !SFX[n]) return; SFX[n](v == null ? 1 : v, AC.currentTime + 0.01); }
+  function play(n, v, f) { if (!AC || !S.sound || AC.state !== 'running' || !SFX[n]) return; SFX[n](v == null ? 1 : v, AC.currentTime + 0.01, f); }
   function prox(d) { return 1 / (1 + (d / 9) * (d / 9)); }
   function updateSound(dt) {
     if (!AC) return;
     var now = AC.currentTime; master.gain.setTargetAtTime(S.sound ? S.volume : 0, now, 0.1);
+    if (rollG) rollG.gain.setTargetAtTime(S.rube && rube && !rube.ready && rube.f && S.sound ? Math.min(0.5, rube.speed * 0.05) * prox(vdist(rube.f, cam.pos) * 0.5) : 0, now, 0.08);
     if (!S.sound) return;
     var whir = 0, tk = 1e9, tc = 1e9, bell = 1e9, kettle = 1e9, bird = 1e9;
     visCells.forEach(function (cell) {
@@ -2470,7 +2485,7 @@
     _: { snd: 'clunk', sparks: 18 }
   };
   function blink(e) { e.blinkAt = performance.now(); }
-  var NAMES = { spindle: 'Turned spindle', star: 'Starburst', box: 'Block', tassel: 'Tassel', valve: 'Tap', cone: 'Cone', eye: 'Eye',
+  var NAMES = { pull: 'String', push: 'Ball', spindle: 'Turned spindle', star: 'Starburst', box: 'Block', tassel: 'Tassel', valve: 'Tap', cone: 'Cone', eye: 'Eye',
     kettle: 'Teapot', horn: 'Gramophone horn', duck: 'Rubber duck', gear: 'Gear', propeller: 'Propeller', bulb: 'Light bulb', plunger: 'Plunger',
     spring: 'Spring', bell: 'Bell', nose: 'Funny face', hourglass: 'Hourglass', cup: 'Teacup', toaster: 'Toaster', whisk: 'Whisk', pan: 'Frying pan',
     plates: 'Plates', clock: 'Clock', pendulum: 'Pendulum', plant: 'Potted plant', cactus: 'Cactus', flower: 'Flower', can: 'Watering can',
@@ -2494,7 +2509,7 @@
     }
     visCells.forEach(function (cell) {
       var rid = ride && S.mode === 'ride' ? ride.o : null;
-      cell.devs.forEach(function (dv) { test(dv.c, dv.r, { dev: dv, cell: cell }); });
+      cell.devs.forEach(function (dv) { if ((dv.kind === 'pull' || dv.kind === 'push') && !(rube && rube.ready)) return; test(dv.c, dv.r, { dev: dv, cell: cell }); });
       cell.eyes.forEach(function (e) { test(e.c, e.r * 1.1, { eye: e, cell: cell }); });
       cell.crawlers.concat(cell.swims).forEach(function (c) { if (c.pos && c !== rid) test(c.pos, 1.2, { crawler: c }); });
     });
@@ -2504,6 +2519,7 @@
     if (!S.poke) return false;
     var best = pickAt(px, py);
     if (!best) return false;
+    if (best.dev && (best.dev.kind === 'pull' || best.dev.kind === 'push')) return rubeFire(best.dev.kind);
     if (best.eye) { blink(best.eye); play('pop'); if (best.eye.dev) startChain(best.cell, best.eye.dev.id, S.chain, {}); return true; }
     if (best.crawler && best.crawler.mesh) { best.crawler.boost = 1; best.crawler.spinV = best.crawler.kind === 'fish' ? 0 : 14; play(best.crawler.kind === 'fish' ? 'blub' : best.crawler.kind === 'plane' ? 'whir' : 'warble', 0.8); return true; }
     if (best.crawler) { var cr = best.crawler; cr.v = -cr.v; cr.spinV = 14; cr.boost = 1; play(cr.kind === 'robot' ? 'buzz' : 'squeak', 0.8); return true; }
@@ -2524,7 +2540,7 @@
     var k = 1 - Math.pow(0.02, dt), now = performance.now();
     visCells.forEach(function (cell) {
       cell.eyes.forEach(function (e) {
-        var tgt = S.follow ? vnorm(vsub(cam.pos, e.c)) : vnorm(vmad(e.rest, [Math.sin(now / 1700 + e.seed), 0, Math.cos(now / 2300 + e.seed)], 0.4));
+        var tgt = cell.rube && rube && rube.f ? vnorm(vsub(rube.f, e.c)) : S.follow ? vnorm(vsub(cam.pos, e.c)) : vnorm(vmad(e.rest, [Math.sin(now / 1700 + e.seed), 0, Math.cos(now / 2300 + e.seed)], 0.4));
         e.look = vnorm(vadd(e.look, vmul(vsub(tgt, e.look), k)));
         if (!e.nextBlink) e.nextBlink = now + rnd(1000, 7000);
         if (now > e.nextBlink) { e.blinkAt = now; e.nextBlink = now + Math.random() * 6000 + 2500; }
@@ -2569,6 +2585,7 @@
       cell.movers.forEach(function (m) {
         m.boost *= Math.pow(0.3, dt); m.t += dt * mo * (1 + 5 * m.boost);
         m.spinA += m.spinV * dt; m.spinV *= Math.pow(0.15, dt);
+        if (cell.rube) { m.mat = mmul(cell.fr, m.type === 'fn' ? m.fn(cell.t) : moverMatrix(m)); return; }
         var mat = moverMatrix(m);
         mat[12] += off[0]; mat[14] += off[2]; m.mat = mat;
       });
@@ -2688,26 +2705,504 @@
     cam.yaw = r.yaw + cam.yawOff; cam.pitch = clamp(Math.asin(clamp(r.dir[1], -1, 1)) * 0.85 - (r.kind === 'marble' ? 0 : 0.16) + cam.pitchOff, -1.45, 1.45);
   }
 
+  /* ================= the Rube Goldberg world: an endless contraption where every step sets off the next ================= */
+  // Each step is a block of its own with a local frame (x forward, y up, z to the right) and its own clock t, which starts
+  // when the ball arrives at the origin. Movement is scripted from t, so steps always hand over cleanly and never jam.
+  var rube = null, st = null, GRAV = 18, XA = [1, 0, 0], YA = [0, 1, 0], ZA = [0, 0, 1];
+  function wide() { return S.endless || S.rube; }   // worlds without side walls
+  function sm(u) { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); }
+  function mix3(a, b, u) { return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]; }
+  function toW(c, p) { var m = c.fr; return [m[0] * p[0] + m[8] * p[2] + m[12], p[1] + m[13], m[2] * p[0] + m[10] * p[2] + m[14]]; }
+  function dirW(c, p) { var m = c.fr; return [m[0] * p[0] + m[8] * p[2], p[1], m[2] * p[0] + m[10] * p[2]]; }
+  function line3(a, b, n) { var o = []; for (var i = 0; i <= n; i++) o.push(mix3(a, b, i / n)); return o; }
+  // a timeline of positions: wait, roll along a path, fly through the air, or move by hand
+  function track(p) {
+    var segs = [], o = { now: 0, pos: p.slice(), v: 3 };
+    o.add = function (d, f) { d = Math.max(d, 1e-3); segs.push({ a: o.now, b: o.now + d, f: f }); o.now += d; o.pos = f(1); return o; };
+    o.wait = function (d) { var q = o.pos; return o.add(d, function () { return q; }); };
+    o.until = function (t) { return t > o.now ? o.wait(t - o.now) : o; };
+    o.to = function (q, d, e) { var a = o.pos; return o.add(d, function (u) { return mix3(a, q, e ? e(u) : sm(u)); }); };
+    o.fly = function (q, h) {
+      var a = o.pos, top = Math.max(a[1], q[1]) + (h || 0), t1 = Math.sqrt(2 * (top - a[1]) / GRAV), T = t1 + Math.sqrt(2 * (top - q[1]) / GRAV);
+      return o.add(T, function (u) { var s = u * T - t1, m = mix3(a, q, u); m[1] = top - GRAV / 2 * s * s; return m; });
+    };
+    o.roll = function (pts, v0, top) {
+      var T = [0], v = v0 || o.v; top = top || 9;
+      for (var i = 1; i < pts.length; i++) {
+        var ds = vdist(pts[i], pts[i - 1]); v = clamp(Math.sqrt(Math.max(4.4, v * v + 1.5 * GRAV * (pts[i - 1][1] - pts[i][1]) - 0.05 * v * v * ds)), 2.1, top);
+        T.push(T[i - 1] + ds / v);
+      }
+      var path = { pts: pts, S: T }, L = T[T.length - 1]; o.v = v;
+      return o.add(L, function (u) { return pathAt(path, u * L).p; });
+    };
+    o.line = function (q, v0) { return o.roll(line3(o.pos, q, Math.max(2, Math.ceil(vdist(o.pos, q) * 3))), v0); };
+    o.at = function (t) { if (t <= 0) return p; for (var i = 0; i < segs.length; i++) if (t < segs[i].b) return segs[i].f((t - segs[i].a) / (segs[i].b - segs[i].a)); return o.pos; };
+    return o;
+  }
+  /* ---------- building blocks ---------- */
+  function mv(fn, build) { return mover({ type: 'fn', fn: fn }, build); }
+  function scaleAt(c, s) { return frameM([s[0], 0, 0], [0, s[1], 0], [0, 0, s[2]], [c[0] * (1 - s[0]), c[1] * (1 - s[1]), c[2] * (1 - s[2])]); }
+  function on(t, p, snd, o) { st.ev.push({ t: t, p: p, s: snd, o: o || {} }); }   // a sound, sparks or a function at time t
+  function look3(t, f) { st.foc.push([t, f]); }                                  // from time t the camera watches f (a point or a timeline)
+  function post(p) { st.posts.push(p); }
+  function rod(a, b, r, mat) { tube(B, [a, mix3(a, b, 0.5), b], function () { return r; }, { seg: 8, mat: mat || 0 }); }
+  function rope(cp, r, sl) { withSlot(sl == null ? 6 : sl, function () { tube(B, resample(catmull(cp, 8), 0.2), function () { return r; }, { seg: 5 }); }); }
+  function shelf(x0, x1, y, o) {   // a plank the ball rolls along; y is the height of the ball's centre
+    o = o || {}; var z = o.z || 0, w = o.w || 0.95, c = (x0 + x1) / 2;
+    withSlot(WOOD, function () { box(B, [c, y - 0.62, z], XA, YA, ZA, [(x1 - x0) / 2, 0.12, w], 0); });
+    withSlot(st.trim, function () { [-1, 1].forEach(function (s) { rod([x0, y - 0.42, z + s * w], [x1, y - 0.42, z + s * w], 0.09); [x0, x1].forEach(function (x) { sphere(B, [x, y - 0.42, z + s * w], 0.15, 0, 6, 8); }); }); });
+    if (!o.nopost) for (var n = Math.max(1, Math.round((x1 - x0) / 5)), i = 0; i < n; i++) post([x0 + (x1 - x0) * (i + 0.5) / n, y - 0.72, z]);
+  }
+  var BALLS = ['red', 'steel', 'orange', 'eight', 'eyeball', 'beach', 'tennis', 'bowling', 'yellow', 'planet'];
+  function ballMesh(k) {
+    var r = 0.5, O = [0, 0, 0];
+    function sp(s, m) { withSlot(s, function () { sphere(B, O, r, m || 0, 14, 20); }); }
+    function spot(d, a, s, m) { d = vnorm(d); withSlot(s, function () { lathe(B, vmul(d, r * Math.cos(a) - 0.004), d, [{ len: r * (1 - Math.cos(a)) + 0.012, r0: r * Math.sin(a) * 1.02, r1: r * Math.sin(a) * 0.8 }], m || 0, 16); }); }
+    function band(X, Y, s, w) { withSlot(s, function () { ring(O, X, Y, r * 0.985, w || 0.03, { seg: 5 }); }); }
+    if (k === 'steel') { sp(3); band(XA, ZA, 0); }
+    else if (k === 'orange') { sp(TERRA); spot(YA, 0.2, LEAF); band(XA, YA, YELLOW, 0.02); }
+    else if (k === 'eight') { sp(7); spot(XA, 0.5, PORC); spot([1, 0.1, 0], 0.2, 7, 1); }
+    else if (k === 'eyeball') { sp(PORC); spot(XA, 0.62, BLUE); spot(XA, 0.34, 7, 1); band(ZA, YA, RED, 0.02); }
+    else if (k === 'beach') { sp(PORC); [RED, BLUE, YELLOW].forEach(function (s, i) { var a = i * Math.PI / 3; band(YA, [Math.cos(a), 0, Math.sin(a)], s, 0.07); }); spot(YA, 0.25, RED); }
+    else if (k === 'tennis') { sp(YELLOW); [1, -1].forEach(function (s) { withSlot(PORC, function () { ring([0, 0.2 * s, 0], XA, ZA, 0.455, 0.03, { seg: 5 }); }); }); }
+    else if (k === 'bowling') { sp(BLUE); spot([1, 0.3, 0.1], 0.13, 7, 1); spot([1, -0.05, 0.3], 0.13, 7, 1); spot([1, -0.05, -0.1], 0.13, 7, 1); }
+    else if (k === 'yellow') { sp(YELLOW); spot([1, 0.35, 0.4], 0.14, 7, 1); spot([1, 0.35, -0.4], 0.14, 7, 1); withSlot(7, function () { tube(B, catmull([[0.42, -0.12, 0.26], [0.47, -0.22, 0], [0.42, -0.12, -0.26]], 6), function () { return 0.035; }, { seg: 5, mat: 1 }); }); }
+    else if (k === 'planet') { sp(TERRA); withSlot(YELLOW, function () { ring(O, XA, vnorm([0, 0.3, 1]), 0.62, 0.05, { seg: 6 }); }); band(XA, ZA, WOOD, 0.05); }
+    else { sp(RED); band(XA, YA, PORC, 0.05); }
+  }
+  function ball(kind, tl, from, to) {   // a ball that follows a timeline, turning as it rolls
+    var rot = IDENT, prev = null, m = mv(function (t) {
+      m.hide = t < (from == null ? -1e9 : from) || t >= (to == null ? 1e9 : to); if (m.hide) { prev = null; return IDENT; }
+      var p = tl.at(t);
+      if (prev) { var d = vsub(p, prev), l = vlen(d); if (l > 1e-4 && l < 2) { var ax = vcross(YA, d); if (vlen(ax) > 1e-5) rot = mmul(rotAbout([0, 0, 0], vnorm(ax), Math.hypot(d[0], d[2]) / 0.5), rot); } }
+      prev = p; var q = new Float32Array(rot); q[12] = p[0]; q[13] = p[1]; q[14] = p[2]; return q;
+    }, function () { ballMesh(kind); });
+    return m;
+  }
+  function through(tl) { ball(st.inB, tl, 0, tl.now); st.dur = tl.now; st.v = tl.v; st.outB = st.inB; look3(0, tl); }   // the ball that came in also goes out
+  function newBall() { var k; do k = pick(BALLS); while (k === st.inB); return k; }
+  function handOver(tIn, tl, tOut, k) { ball(st.inB, tIn, 0); k = k || newBall(); ball(k, tl, null, tl.now); st.outB = k; st.dur = tl.now; st.v = tl.v; look3(0, tIn); look3(tOut, tl); }
+  function rails(pts, o) {
+    o = o || {}; var L = [[], []], n = pts.length, ups = [], sds = [], acc = 0, pacc = 2;
+    for (var i = 0; i < n; i++) {
+      var T = vnorm(vsub(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)])), s = o.side ? vnorm(vsub(o.side, vmul(T, vdot(T, o.side)))) : vnorm(vcross(T, YA)), u = vcross(s, T);
+      ups.push(u); sds.push(s); [-1, 1].forEach(function (k, j) { L[j].push(vmad(vmad(pts[i], s, k * 0.36), u, -0.45)); });
+    }
+    withSlot(st.trim, function () { L.forEach(function (q) { tube(B, q, function () { return 0.09; }, { seg: 6 }); }); });
+    for (i = 0; i < n; i++) {
+      if (i) { var ds = vdist(pts[i], pts[i - 1]); acc += ds; pacc += ds; }
+      if (acc > 1.1 || !i) { acc = 0; withSlot(o.tie || WOOD, function () { box(B, vmad(pts[i], ups[i], -0.58), sds[i], ups[i], vcross(sds[i], ups[i]), [0.55, 0.05, 0.12], 0); }); }
+      if (!o.nopost && pacc > 5.5 && i < n - 4) { pacc = 0; post(vmad(pts[i], ups[i], -0.6)); }
+    }
+  }
+  function clearTube(pts) {
+    glass(function () { tube(B, pts, function () { return 0.68; }, { seg: 16 }); });
+    for (var i = 1; i < pts.length - 1; i += 14) { var T = vnorm(vsub(pts[i + 1], pts[i - 1])); withSlot(st.trim, function () { lathe(B, vmad(pts[i], T, -0.15), T, [{ len: 0.3, r0: 0.78, r1: 0.78, cap0: false, cap1: false }], 0, 18); }); if (i % 28 === 1) post(vmad(pts[i], YA, -0.75)); }
+  }
+  function course(L, hf, yf) {   // walk forward, turning by hf and climbing by yf (both of 0..1)
+    var p = [0, 0, 0], o = [p], n = Math.ceil(L / 0.25), d = L / n;
+    for (var i = 1; i <= n; i++) { var h = hf((i - 0.5) / n); p = [p[0] + Math.cos(h) * d, yf(i / n), p[2] + Math.sin(h) * d]; o.push(p); }
+    return o;
+  }
+  function pulley(c, r) { withSlot(3, function () { mv(function (t) { return rotAbout(c, ZA, t > 0 ? -Math.min(t, 6) * 3 : 0); }, function () { ring(c, XA, YA, r, 0.09, { seg: 6 }); for (var i = 0; i < 4; i++) rod(c, vadd(c, vmul(around(XA, YA, i * Math.PI / 2), r)), 0.05); }); }); withSlot(0, function () { lathe(B, vmad(c, ZA, -0.25), ZA, [{ len: 0.5, r0: 0.14, r1: 0.14 }], 0, 10); }); }
+  function lamp(p) { withSlot(0, function () { lathe(B, vmad(p, YA, -0.35), YA, [{ len: 0.25, r0: 0.16, r1: 0.22 }], 0, 12); }); sphere(B, p, 0.24, 3, 8, 12); light(p, 9); }
+
+  /* ---------- tracks between the steps ---------- */
+  var STEP = {
+    curve: function () { var a = st.want, d = rnd(0.7, 1.4), L = rnd(9, 14), c = course(L, function (u) { return a * sm(u); }, function (u) { return -d * sm(u); }); rails(c); through(track(c[0]).roll(c, st.v0)); fin(c, a); },
+    sbend: function () { var a = st.want, d = rnd(0.9, 1.5), L = rnd(13, 18), A = rnd(0.6, 0.95) * (chance(0.5) ? 1 : -1), c = course(L, function (u) { return a * sm(u) + A * Math.sin(u * Math.PI * 2); }, function (u) { return -d * sm(u); }); rails(c, { tie: RED }); through(track(c[0]).roll(c, st.v0)); fin(c, a); },
+    hills: function () { var a = st.want, n = ri(2, 3), d = 1.3, L = n * 6.5, c = course(L, function (u) { return a * sm(u); }, function (u) { return -d * sm(u) - (1.5 - 0.7 * u) * (0.5 - 0.5 * Math.cos(u * n * Math.PI * 2)); }); rails(c, { tie: BLUE }); through(track(c[0]).roll(c, Math.max(5, st.v0))); fin(c, a); },
+    glasstube: function () { var a = st.want, d = rnd(1, 2), L = rnd(12, 16), A = rnd(-0.8, 0.8), c = course(L, function (u) { return a * sm(u) + A * Math.sin(u * Math.PI * 2); }, function (u) { return -d * sm(u) + 0.6 * Math.sin(u * Math.PI * 4) * u * (1 - u) * 4; }); clearTube(c); through(track(c[0]).roll(c, st.v0)); fin(c, a); },
+    loop: function () {
+      var r = rnd(1.7, 2.3), d = r * 2 + 1.4, xl = 8, off = 1.5, c = [], n = 2, i, k;
+      for (i = 0; i <= 28; i++) { var u = i / 28; c.push([xl * u, -d * sm(u), 0]); }
+      for (k = 0; k < n; k++) for (i = 1; i <= 40; i++) { var th = i / 40 * Math.PI * 2; c.push([xl + r * Math.sin(th) + k * 0.6 + 0.6 * i / 40, -d + r * (1 - Math.cos(th)), off * (k + sm(i / 40))]); }
+      var e = c[c.length - 1]; for (i = 1; i <= 16; i++) c.push([e[0] + i * 0.3, e[1], e[2]]);
+      rails(c, { side: ZA, nopost: true, tie: YELLOW }); [[1.5, -0.8], [e[0] + 3.5, -d - 0.65]].forEach(function (q) { post([q[0], q[0] < 2 ? -0.9 : q[1], q[0] < 2 ? 0 : e[2]]); }); post([xl, -d - 0.65, 0]);
+      var t = track(c[0]).roll(c, st.v0, 13); t.v = 7; through(t); st.wide = 1.25; fin(c, 0); on(t.now * 0.55, [xl, -d + r, 0], 'whoosh');
+    },
+    helix: function () {
+      var R0 = rnd(2.6, 3.4), n = ri(2, 3), pitch = 2.1, s = chance(0.5) ? 1 : -1, x0 = 3, c = [], i, N = n * 44, D = n * pitch + 0.6;
+      for (i = 0; i < 12; i++) c.push([x0 * i / 12, -0.3 * i / 12, 0]);
+      for (i = 0; i <= N; i++) { var a = i / N * n * Math.PI * 2; c.push([x0 + R0 * Math.sin(a), -0.3 - pitch * n * i / N, s * R0 * (1 - Math.cos(a))]); }
+      for (i = 1; i <= 26; i++) c.push([x0 + (R0 + 2.5) * i / 26, -0.3 - pitch * n - 0.3 * i / 26, 0]);
+      rails(c, { nopost: true, tie: LEAF });
+      var ctr = [x0, -D - 1, s * R0]; withSlot(1, function () { lathe(B, ctr, YA, spindleParts(0.4, D + 2.4), 0, 16); });
+      withSlot(0, function () { for (i = 18; i < N; i += 11) { var q = c[12 + i]; rod(vmad(q, YA, -0.6), [ctr[0], q[1] - 0.6, ctr[2]], 0.07); } });
+      post(ctr); st.drop = true; lamp([x0, 2.1, s * R0]);
+      through(track(c[0]).roll(c, st.v0, 7.5)); st.wide = 1.15; fin(c, 0);
+    },
+
+    /* ---------- set pieces ---------- */
+    dominoes: function () {
+      var n = ri(9, 17), A = rnd(0, 0.8) * (chance(0.5) ? 1 : -1), grow = chance(0.5), gap = 0.9, L = n * gap, c = course(L, function (u) { return A * Math.sin(u * Math.PI * 2); }, function () { return 0; }), t1, h, i, zs = 0;
+      c.forEach(function (q) { zs = Math.max(zs, Math.abs(q[2])); });
+      var tin = track([0, 0, 0]).line([1.4, 0, 0], st.v0); t1 = tin.now; tin.to([1.1, 0, 0], 0.5);
+      var hit = t1 + (n - 1) * 0.13 + 0.26, cols = shuffled([RED, YELLOW, BLUE, LEAF, PORC, PINK]);
+      for (i = 0; i < n; i++) (function (i) {
+        var q = c[Math.round(i / n * (c.length - 1))], q2 = c[Math.min(c.length - 1, Math.round(i / n * (c.length - 1)) + 1)], T = vnorm(vsub(q2, q)), Zs = vcross(T, YA); h = grow ? 0.75 + 0.75 * i / n : 1.05;
+        var b = [q[0] + 2.05, -0.5, q[2]], pv = vmad(b, T, 0.11), t0 = t1 + i * 0.13, H1 = h, mx = i === n - 1 ? 1.15 : 1.22;
+        B.slot = cols[i % cols.length];
+        mv(function (t) { var u = clamp((t - t0) / 0.42, 0, 1); return rotAbout(pv, Zs, -mx * u * u); }, function () {
+          box(B, vmad(b, YA, H1), Zs, YA, T, [0.55, H1, 0.11], 0);
+          B.slot = 6; [[-0.22, 0.6], [0.22, 0.6], [0.22, -0.55], [-0.22, -0.55], [0, 0.02]].slice(0, 1 + i % 5).forEach(function (d) { box(B, vmad(vmad(vmad(b, YA, H1 * (1 + d[1] * 0.75)), Zs, d[0]), T, -0.115), Zs, YA, T, [0.07, 0.07, 0.01], 1); });
+        });
+        on(t0 + 0.12, b, 'knock', { v: 0.8, f: 500 + 40 * (grow ? n - i : i) });
+      })(i);
+      var xo = c[c.length - 1][0] + 2.05 + 0.55 - gap + 0.35 + (grow ? 0.45 : 0.1), zo = c[c.length - 1][2], tl = track([xo + 0.3, 0, zo]).wait(hit).line([xo + 4.5, 0, zo], 5);
+      var w = zs + 1.1; shelf(-0.3, xo + 4.5, 0, { w: w });
+      handOver(tin, tl, hit, null); look3(t1, function (t) { var u = clamp((t - t1) / (hit - t1), 0, 1); return pathAt({ pts: c, S: c.map(function (q, j) { return j / (c.length - 1); }) }, u).p.map(function (v, j) { return j === 0 ? v + 2 : v; }); }); look3(hit, tl);
+      exit(tl.pos, 0);
+    },
+    stairs: function () {
+      var n = ri(7, 10), run = 1.7, dr = rnd(0.75, 0.95), tl = track([0, 0, 0]).line([1, 0, 0], st.v0), SC = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760], up = chance(0.5), i;
+      shelf(-0.2, 1.1, 0);
+      for (i = 0; i < n; i++) (function (i) {
+        var q = [2.2 + i * run, -dr * (i + 1), 0]; tl.fly(q, i ? 0.55 : 0.15); var t0 = tl.now, len = 1.5 - 0.09 * i;
+        B.slot = [RED, TERRA, YELLOW, LEAF, BLUE, PINK][i % 6];
+        mv(function (t) { var a = t - t0; return shift([0, a > 0 ? -0.16 * Math.exp(-a * 5) * Math.cos(a * 30) : 0, 0]); }, function () { box(B, [q[0], q[1] - 0.6, 0], XA, YA, ZA, [0.62, 0.1, len], 0); B.slot = 3; [-1, 1].forEach(function (s) { sphere(B, [q[0], q[1] - 0.47, s * (len - 0.22)], 0.1, 0, 6, 8); }); });
+        on(t0, q, 'note', { f: SC[up ? i % 10 : 9 - i % 10], v: 1.2 });
+      })(i);
+      var e = [2.2 + n * run, -dr * n - 0.35, 0]; withSlot(0, function () { [-0.6, 0.6].forEach(function (z) { rod([1.2, -1.2, z * 0.9], [e[0] - 0.6, e[1] - 0.95, z * 0.9], 0.13); }); });
+      tl.fly(e, 0.3); on(tl.now, e, 'tock'); tl.line([e[0] + 3, e[1], 0], 4); shelf(e[0] - 0.8, e[0] + 3, e[1]); post([4, -0.9 - dr * 1.8 - 0.6, 0.5]);
+      st.drop = true; st.wide = 1.15; through(tl); exit(tl.pos, 0);
+    },
+    pegs: function () {   // a ball bouncing down through a board of pegs
+      var rows = ri(5, 7), dy = 1.25, dx = 1.5, wd = 4.4, x0 = 5, tl = track([0, 0, 0]).line([1.2, 0, 0], st.v0), H0 = rows * dy + 1.2, x = x0 + (chance(0.5) ? -0.75 : 0.75), i, j;
+      shelf(-0.2, 1.3, 0);
+      withSlot(BLUE, function () { box(B, [x0, -H0 / 2 + 0.3, -0.85], XA, YA, ZA, [wd, H0 / 2 + 0.9, 0.1], 0); }); withSlot(WOOD, function () { [-1, 1].forEach(function (s) { if (s < 0) box(B, [x0 - wd, -H0 / 2 - 0.5, 0], XA, YA, ZA, [0.12, H0 / 2 - 0.6, 0.85], 0); else box(B, [x0 + wd, -H0 / 2 + 1.6, 0], XA, YA, ZA, [0.12, H0 / 2 - 1.1, 0.85], 0); }); });
+      for (i = 0; i < rows; i++) for (j = -3; j <= 3; j++) { var px = x0 + j * dx + (i % 2 ? dx / 2 : 0); if (Math.abs(px - x0) > wd - 0.5) continue; withSlot([YELLOW, RED, PORC][i % 3], function () { lathe(B, [px, -1.2 - i * dy, -0.8], ZA, [{ len: 1.35, r0: 0.13, r1: 0.13 }, { len: 0.12, r0: 0.2, r1: 0.14 }], 0, 10); }); }
+      var lane = 0; tl.fly([x0 + lane, -1.2 + 0.63, 0], 0.5);
+      for (i = 0; i < rows; i++) { on(tl.now, tl.pos, 'plink', { v: 1.4 }); if (i === rows - 1) break; var s = chance(0.5) ? 1 : -1; if (Math.abs(lane + s * dx / 2) > wd - 1.4) s = -s; lane += s * dx / 2; tl.fly([x0 + lane, -1.2 - (i + 1) * dy + 0.63, 0], 0.25); }
+      var y = -H0 - 0.3; tl.fly([Math.min(x0 + lane + 0.8, x0 + wd - 1), y, 0], 0.15); on(tl.now, tl.pos, 'tock'); tl.line([x0 + wd + 2.2, y, 0], 4); shelf(x0 - wd, x0 + wd + 2.2, y);
+      st.drop = true; st.wide = 1.3; through(tl); exit(tl.pos, 0);
+    },
+    trampolines: function () {
+      var n = ri(4, 6), tl = track([0, 0, 0]).line([1.2, 0, 0], st.v0), i; shelf(-0.2, 1.3, 0);
+      for (i = 0; i < n; i++) (function (i) {
+        var q = [4 + i * 3.1, -1.4 + rnd(-0.6, 0.6), i === n - 1 ? 0 : rnd(-1.6, 1.6)]; tl.fly(q, rnd(1.4, 2.8)); var t0 = tl.now, c = [q[0], q[1] - 0.55, q[2]], sh = i % 2;
+        mv(function (t) { var a = t - t0, k = a > 0 ? 0.45 * Math.exp(-a * 4) * Math.cos(a * 18) : 0; return scaleAt([c[0], c[1] - 1, c[2]], [1 + k * 0.2, 1 - k * 0.5, 1 + k * 0.2]); }, function () {
+          if (sh) { B.slot = PORC; lathe(B, vmad(c, YA, -1), YA, [{ len: 0.7, r0: 0.3, r1: 0.4, bulge: 0.08 }], 0, 14); B.slot = RED; lathe(B, vmad(c, YA, -0.45), YA, [{ len: 0.3, r0: 1.15, r1: 1.0, bulge: 0.12 }, { len: 0.14, r0: 0.95, r1: 0.4 }], 0, 24); B.slot = PORC; for (var k = 0; k < 6; k++) sphere(B, vadd(vmad(c, YA, -0.24), vmul(around(XA, ZA, k * 1.05), 1.1)), 0.15, 0, 6, 8); }
+          else { B.slot = [BLUE, YELLOW, LEAF][i % 3]; lathe(B, vmad(c, YA, -1), YA, [{ len: 0.9, r0: 0.95, r1: 1.05 }], 0, 24); B.slot = PORC; lathe(B, vmad(c, YA, -0.1), YA, [{ len: 0.1, r0: 1.08, r1: 1.0 }], 0, 24); B.slot = 3; ring(vmad(c, YA, -0.1), XA, ZA, 1.08, 0.07, { seg: 6 }); }
+        });
+        post(vmad(c, YA, -1)); on(t0, q, sh ? 'boing' : 'drum');
+      })(i);
+      var ex = 4 + n * 3.1; tl.fly([ex, 0, 0], 1.3); on(tl.now, tl.pos, 'tock'); tl.line([ex + 3, 0, 0], 4); shelf(ex - 0.9, ex + 3, 0); st.wide = 1.2; through(tl); exit(tl.pos, 0);
+    },
+    cradle: function () {   // Newton's cradle
+      var n = 5, y = 0.1, L = 3.6, x0 = 3, top = y + L, tin = track([0, 0, 0]).line([x0 - 1, 0, 0], st.v0), t1 = tin.now, P = 0.52, i; tin.to([x0 - 1.7, 0, 0], 0.6);
+      var hit = t1 + P * 4 + P * 0.42, xe = x0 + (n - 1) * 1.0;
+      function ang(t, k) {   // k: 0 first ball, 1 last ball
+        var s = (t - t1) / P, a = 0; if (s < 0) return 0;
+        if (k && s < 2) a = 0.42 * Math.sin(Math.PI * s / 2); else if (!k && s >= 2 && s < 4) a = -0.5 * Math.sin(Math.PI * (s - 2) / 2); else if (k && s >= 4) a = s < 6 ? 0.7 * Math.sin(Math.PI * (s - 4) / 2) : 0; return a;
+      }
+      for (i = 0; i < n; i++) (function (i) { var x = x0 + i; mv(function (t) { return i === 0 || i === n - 1 ? rotAbout([x, top, 0], ZA, ang(t, i ? 1 : 0)) : IDENT; }, function () { B.slot = 3; sphere(B, [x, y, 0], 0.5, 0, 14, 20); [-1, 1].forEach(function (s) { rod([x, y + 0.45, 0], [x, top, s * 0.9], 0.025, 1); }); }); })(i);
+      withSlot(0, function () { [-1, 1].forEach(function (s) { tube(B, resample(catmull([[x0 - 1.2, -0.5, s * 1.3], [x0 - 1.2, top - 0.5, s * 1.1], [x0 - 0.7, top, s * 0.9], [xe + 0.7, top, s * 0.9], [xe + 1.2, top - 0.5, s * 1.1], [xe + 1.2, -0.5, s * 1.3]], 8), 0.2), function () { return 0.12; }, { seg: 8 }); }); });
+      [0, 2, 4].forEach(function (k) { on(t1 + P * k, [xe, y, 0], 'clink', { v: 1.2 }); });
+      var bx = xe + 1.95, by = 0.45; shelf(-0.3, x0 - 0.6, 0); shelf(x0 - 1.6, xe + 1.3, -0.35, { w: 1.5 }); shelf(bx - 0.5, bx + 5, by);
+      var tl = track([bx, by, 0]).wait(hit).line([bx + 5, by, 0], 5.5); on(hit, tl.at(0), 'clunk'); handOver(tin, tl, hit); look3(t1, [xe - 1, y + 0.6, 0]); look3(hit, tl); exit(tl.pos, 0);
+    },
+    seesaw: function () {   // a heavy weight drops on one end, and the ball on the other end flies up
+      var tin = track([0, 0, 0]).line([1.4, 0, 0], st.v0), t1 = tin.now, yb = -3.4, pv = [6, yb + 0.9, 0], hl = 2.7, a0 = 0.32, up = rnd(2.5, 5), wx = 3.35, landY = pv[1] + Math.sin(a0) * hl + 0.12;
+      tin.to([1.1, 0, 0], 0.5); shelf(-0.3, 2.9, 0);
+      var fall = track([2.65, -0.5, 0]).wait(t1).to([wx, -0.5, 0], 0.35), t2; fall.fly([wx, landY, 0], 0.01); t2 = fall.now;
+      function an(t) { return t < t2 ? a0 : a0 - 2 * a0 * clamp((t - t2) / 0.13, 0, 1); }
+      B.slot = 7; mv(function (t) { if (t < t2) return shift(fall.at(t)); var a = an(t); return mmul(shift([pv[0] - Math.cos(a) * hl, pv[1] + Math.sin(a) * hl + 0.12, 0]), rotAbout([0, 0, 0], ZA, -a)); }, function () { lathe(B, [0, 0, 0], YA, [{ len: 1.1, r0: 0.75, r1: 0.5 }, { len: 0.12, r0: 0.5, r1: 0.3 }], 0, 20); B.slot = 3; ring([0, 1.42, 0], XA, YA, 0.24, 0.07, { seg: 6 }); B.slot = YELLOW; ring([0, 0.35, 0], XA, ZA, 0.68, 0.05, { seg: 5 }); });
+      B.slot = RED; mv(function (t) { return rotAbout(pv, ZA, -an(t)); }, function () { box(B, pv, XA, YA, ZA, [hl + 0.5, 0.1, 0.7], 0); B.slot = 3; ring(vadd(pv, [hl, 0.12, 0]), XA, ZA, 0.42, 0.07, { seg: 6 }); });
+      withSlot(BLUE, function () { lathe(B, [pv[0], yb - 0.3, 0], YA, [{ len: 1.1, r0: 0.9, r1: 0.15 }], 0, 24); }); shelf(2.6, 9.4, yb + 0.2, { w: 1.1 });
+      var b0 = [pv[0] + Math.cos(a0) * hl, pv[1] - Math.sin(a0) * hl + 0.62, 0], ex = 13, tl = track(b0).wait(t2).fly([ex, up, 0], 1.6); on(t2, [wx, landY, 0], 'clunk', { v: 1.5, k: 1, n: 18 }); on(t2 + 0.05, b0, 'boing'); on(tl.now, tl.pos, 'tock');
+      tl.line([ex + 3.5, up, 0], 4); shelf(ex - 1, ex + 3.5, up); withSlot(st.trim, function () { box(B, [ex - 1.2, up - 0.35, 0], XA, YA, ZA, [0.06, 0.3, 0.9], 0); });
+      st.wide = 1.35; handOver(tin, tl, t2); look3(t1, fall); look3(t2, tl); exit(tl.pos, 0);
+    },
+    cannon: function () {
+      var tin = track([0, 0, 0]).line([2, 0, 0], st.v0), t1 = tin.now, th = rnd(0.75, 0.95), c = [7, 0.6, 0], ax = [Math.cos(th), Math.sin(th), 0], up = rnd(3, 6), far = rnd(13, 17); tin.to([1.7, 0, 0], 0.4); shelf(-0.3, 9.5, 0, { w: 1.4 });
+      B.slot = RED; mv(function (t) { return rotAbout([2.65, -0.5, 0], ZA, -0.7 * sm((t - t1) / 0.15)); }, function () { box(B, [2.65, 0.2, 0], XA, YA, ZA, [0.08, 0.7, 0.45], 0); });
+      var f = resample(catmull([[2.9, -0.2, 0], [3.6, 0.5, 0.5], [4.4, -0.35, 0.7], [5.2, 0.4, 0.2], vadd(vmad(c, ax, -1.25), [0, 0.35, 0])], 10), 0.12), fp = { pts: f, S: f.map(function (q, i) { return i / (f.length - 1); }) }, ft = 1.5, t2 = t1 + 0.12 + ft, sp = function (t) { return pathAt(fp, clamp((t - t1 - 0.12) / ft, 0, 1)).p; };
+      withSlot(PORC, function () { tube(B, f, function () { return 0.05; }, { seg: 5 }); }); fuseSpark(sp, t1 + 0.12, t2);
+      var rec1 = function (t) { var a = t - t2; return a > 0 ? -1.0 * Math.exp(-a * 2.5) * Math.min(1, a * 25) : 0; };
+      B.slot = 7; mv(function (t) { return shift([rec1(t), 0, 0]); }, function () {
+        lathe(B, vmad(c, ax, -1.3), ax, [{ len: 0.35, r0: 0.35, r1: 0.8 }, { len: 1.2, r0: 0.86, r1: 0.76 }, { len: 0.18, r0: 0.92, r1: 0.92 }, { len: 1.5, r0: 0.74, r1: 0.66 }, { len: 0.25, r0: 0.84, r1: 0.84 }], 0, 26); lathe(B, vmad(c, ax, 2.2), ax, [{ len: 0.02, r0: 0.6, r1: 0.6 }], 1, 24); sphere(B, vmad(c, ax, -1.45), 0.24, 0, 8, 12);
+        [-1, 1].forEach(function (s) { B.slot = WOOD; ring([c[0], 0.35, s * 0.95], XA, YA, 0.78, 0.1, { seg: 6 }); for (var k = 0; k < 4; k++) { var d = around(XA, YA, k * Math.PI / 4); rod(vadd([c[0], 0.35, s * 0.95], vmul(d, 0.75)), vadd([c[0], 0.35, s * 0.95], vmul(d, -0.75)), 0.06); } B.slot = 0; sphere(B, [c[0], 0.35, s * 1.0], 0.18, 0, 8, 10); });
+      });
+      var m0 = vmad(c, ax, 1.6), ex = c[0] + far, tl = track(m0).wait(t2).fly([ex, up, 0], rnd(2, 3.5)); on(t1, [2.6, 0, 0], 'tick'); on(t1 + 0.12, [3, 0, 0], 'sizzle', { v: 1.3 }); on(t2, vmad(c, ax, 2.4), 'boom', { k: 1, n: 40, d: ax }); on(t2, vmad(c, ax, 2.4), null, { k: 0, n: 40, d: ax }); on(tl.now, tl.pos, 'clink');
+      withSlot(3, function () { lathe(B, [ex, up - 0.95, 0], YA, [{ len: 0.4, r0: 0.5, r1: 0.7, cap1: false }, { len: 1.3, r0: 0.75, r1: 1.9, cap0: false, cap1: false }], 0, 26); }); post([ex, up - 0.95, 0]);
+      tl.to([ex, up - 0.2, 0], 0.15).to([ex + 0.9, up - 0.35, 0], 0.4).line([ex + 5, up - 0.6, 0], 3); shelf(ex + 0.7, ex + 5, up - 0.6);
+      st.wide = 1.55; handOver(tin, tl, t2, chance(0.6) ? 'eight' : null); look3(t1, sp); look3(t2, tl); exit(tl.pos, 0);
+    },
+    wrecking: function () {
+      var tin = track([0, 0, 0]).line([1.6, 0, 0], st.v0), t1 = tin.now, pv = [9, 8.2, 0], L = 7.6, a0 = 1.15, w = 1.75, t0 = t1 + 0.35, hit = t0 + Math.PI / 2 / w, r = 1.35, by = pv[1] - L, up = rnd(2.5, 4.5); tin.to([1.4, 0, 0], 0.4); shelf(-0.3, 3, 0);
+      B.slot = YELLOW; mv(function (t) { return shift([0.35 * sm((t - t1) / 0.15), 0, 0]); }, function () { lathe(B, [2.1, 0, 0], XA, [{ len: 0.25, r0: 0.4, r1: 0.4 }, { len: 0.6, r0: 0.12, r1: 0.12 }], 0, 16); }); withSlot(0, function () { lathe(B, [2.75, -0.5, 0], YA, [{ len: 1, r0: 0.35, r1: 0.25 }], 0, 14); });
+      B.slot = 7; mv(function (t) { var u = t - t0, a = u < 0 ? -a0 : -a0 * Math.cos(w * u) * (u > Math.PI / 2 / w ? 0.55 * Math.exp(-(u - 0.9) * 0.18) : 1); return rotAbout(pv, ZA, a); }, function () { sphere(B, [pv[0], by, 0], r, 0, 18, 26); B.slot = 0; ring([pv[0], by, 0], XA, ZA, r * 1.0, 0.1, { seg: 6 }); lathe(B, [pv[0], by + r - 0.05, 0], YA, [{ len: 0.35, r0: 0.4, r1: 0.25 }], 0, 14); B.slot = 3; for (var y = by + r + 0.4; y < pv[1]; y += 0.42) ring([pv[0], y, 0], Math.round(y / 0.42) % 2 ? XA : ZA, YA, 0.17, 0.05, { seg: 4 }); });
+      withSlot(1, function () { [-1, 1].forEach(function (s) { rod([pv[0], pv[1], 0], [pv[0] - 1.5, -2.5, s * 3.2], 0.16); rod([pv[0], pv[1], 0], [pv[0] + 1.5, -2.5, s * 3.2], 0.16); post([pv[0] - 1.5, -2.5, s * 3.2]); post([pv[0] + 1.5, -2.5, s * 3.2]); }); sphere(B, pv, 0.4, 0, 10, 14); });
+      var held = vadd(pv, [-Math.sin(a0) * L, -Math.cos(a0) * L, 0]); rope([[3, 0.2, 0], [2.6, 2.2, -1.2], [held[0] - 1.2, held[1] - 1, -0.8], vadd(held, [-0.4, -1.25, -0.4])], 0.05, PORC); on(t1, [2, 0, 0], 'clunk'); on(t0, held, 'whoosh');
+      var b0 = [pv[0] + r + 0.5, by, 0], ex = b0[0] + 9, tl = track(b0).wait(hit).fly([ex, up, 0], 2); on(hit, b0, 'boom', { v: 0.7, k: 1, n: 25 }); on(tl.now, tl.pos, 'tock'); tl.line([ex + 3.5, up, 0], 5); shelf(b0[0] - 0.4, b0[0] + 1.6, by); shelf(ex - 1, ex + 3.5, up);
+      st.wide = 1.6; handOver(tin, tl, hit); look3(t1, function (t) { var u = clamp((t - t1) / (hit - t1), 0, 1); return mix3([3, 2, 0], b0, u * u); }); look3(hit, tl); exit(tl.pos, 0);
+    },
+    lift: function () {   // the ball rides up on a rocket, a balloon or a duck-powered elevator
+      var kind = pick(['rocket', 'balloon', 'elevator']), up = rnd(5, 8), x = 3, tl = track([0, 0, 0]).line([x, 0, 0], st.v0), t1 = tl.now, wt = kind === 'rocket' ? 1.5 : 0.6, dur = kind === 'rocket' ? 1.7 : 3; st.name = { rocket: 'Rocket lift', balloon: 'Balloon lift', elevator: 'Duck-powered elevator' }[kind];
+      shelf(-0.3, 1.9, 0); tl.wait(wt); var ta = tl.now; tl.to([x, up, 0], dur, function (u) { return kind === 'rocket' ? u * u * (1.6 - 0.6 * u) : sm(u); }); var tb = tl.now;
+      function y(t) { return tl.at(clamp(t, t1, tb))[1]; }
+      function bobM(t) { return shift([0, y(t) + (t > tb ? 0.06 * Math.sin((t - tb) * 3) : 0), 0]); }
+      B.slot = 0; mv(function (t) { return mmul(shift([0, y(t), 0]), rotAbout([x + 0.9, -0.55, 0], ZA, -0.45 * sm((t - tb) / 0.3) * (1 - sm((t - tb - 1.6) / 0.5)))); }, function () { box(B, [x, -0.6, 0], XA, YA, ZA, [0.95, 0.07, 0.85], 0); [-1, 1].forEach(function (s) { rod([x - 0.9, -0.3, s * 0.85], [x + 0.9, -0.3, s * 0.85], 0.06); }); });
+      if (kind === 'rocket') {
+        B.slot = RED; mv(bobM, function () { var o = [x, -0.9, -1.9]; B.slot = PORC; lathe(B, o, YA, [{ len: 2.6, r0: 0.62, r1: 0.55, bulge: 0.22 }], 0, 26); B.slot = RED; lathe(B, vmad(o, YA, 2.6), YA, [{ len: 1.2, r0: 0.55, r1: 0.06 }], 0, 26); lathe(B, vmad(o, YA, -0.35), YA, [{ len: 0.4, r0: 0.6, r1: 0.35 }], 0, 20); for (var k = 0; k < 3; k++) { var d = around(XA, ZA, k * 2.094 + 0.5); box(B, vadd(vmad(o, YA, 0.1), vmul(d, 0.85)), d, YA, vcross(d, YA), [0.35, 0.55, 0.05], 0); } B.slot = 3; ring(vadd(o, [0, 1.7, 0.72]), XA, YA, 0.28, 0.07, { seg: 6 }); B.slot = BLUE; lathe(B, vadd(o, [0, 1.7, 0.62]), ZA, [{ len: 0.1, r0: 0.26, r1: 0.26 }], 0, 16); B.slot = 0; rod(vadd(o, [0, 0.4, 0.6]), [x, -0.6, -0.8], 0.1); });
+        for (var k = 0; k < 3; k++) on(t1 + 0.1 + k * 0.42, [x, 0, -1.9], 'blip', { f: 880 }); on(ta, [x, -1, -1.9], 'whoosh', { v: 1.5 }); for (k = 0; k < 14; k++) (function (s) { on(ta + s * dur, [x, y(ta + s * dur) - 1.4, -1.9], null, { k: 0, n: 7, d: [0, -1.6, 0] }); on(ta + s * dur, [x, y(ta + s * dur) - 1.3, -1.9], null, { k: 1, n: 6, d: [0, -1, 0] }); })(k / 14);
+      } else if (kind === 'balloon') {
+        var pop = tb + 0.9, ctr = [x, 4.6, 0], bm;
+        B.slot = pick([RED, YELLOW, PINK, BLUE]); bm = mv(function (t) { bm.hide = t > pop; var w = 0.04 * Math.sin(animT * 1.5); return mmul(shift([0, y(t), 0]), rotAbout([x, 0, 0], ZA, w)); }, function () { ellipsoid(B, ctr, XA, YA, ZA, [1.7, 2.05, 1.7], 0, 18, 26); lathe(B, vadd(ctr, [0, -2.3, 0]), YA, [{ len: 0.3, r0: 0.25, r1: 0.1 }], 0, 12); B.slot = PORC; for (var k = 0; k < 4; k++) { var d = around(XA, ZA, k * Math.PI / 2 + 0.785); rod(vadd([x, -0.4, 0], vmul(d, 1.1)), vadd(ctr, [d[0] * 0.2, -2.1, d[2] * 0.2]), 0.03); } });
+        withSlot(3, function () { lathe(B, [x, up + 6.75, 0], [0, 1, 0], [{ len: 1.2, r0: 0.015, r1: 0.09 }, { len: 0.3, r0: 0.25, r1: 0.25 }], 0, 10); }); withSlot(0, function () { tube(B, resample(catmull([[x, up + 8.2, 0], [x, up + 8.8, -0.6], [x, up + 8, -2.2], [x, up, -2.6], [x, -2.5, -2.6]], 8), 0.3), function () { return 0.14; }, { seg: 8 }); }); post([x, -2.5, -2.6]); on(pop, [x, up + 4.6, 0], 'bang', { k: 1, n: 40 }); on(ta, [x, 0, 0], 'whir', { v: 0.6 });
+      } else {
+        withSlot(1, function () { [-1, 1].forEach(function (s) { rod([x + 0.0, -2.5, s * 1.05], [x, up + 2.6, s * 1.05], 0.12); }); rod([x, up + 2.6, -1.05], [x, up + 2.6, 1.05], 0.12); }); post([x, -2.5, -1.05]); post([x, -2.5, 1.05]);
+        var wc = [x + 3.2, 0.2, -2.2]; B.slot = 0; mv(function (t) { return rotAbout(wc, ZA, -y(t) * 1.6); }, function () { [-0.5, 0.5].forEach(function (z) { ring(vmad(wc, ZA, z), XA, YA, 1.35, 0.09, { seg: 6 }); }); for (var k = 0; k < 14; k++) { var d = around(XA, YA, k * Math.PI / 7); rod(vadd(wc, [d[0] * 1.35, d[1] * 1.35, -0.5]), vadd(wc, [d[0] * 1.35, d[1] * 1.35, 0.5]), 0.05); if (k % 2) rod(vadd(wc, [0, 0, 0.5]), vadd(wc, [d[0] * 1.35, d[1] * 1.35, 0.5]), 0.05); } });
+        B.slot = YELLOW; mv(function (t) { var g = t > ta && t < tb; return shift([0, g ? 0.14 * Math.abs(Math.sin(t * 14)) : 0, 0]); }, function () { var q = vadd(wc, [0, -0.72, 0]); ellipsoid(B, q, XA, YA, ZA, [0.52, 0.38, 0.36], 0, 10, 14); sphere(B, vadd(q, [0.4, 0.45, 0]), 0.27, 0, 10, 12); B.slot = TERRA; lathe(B, vadd(q, [0.62, 0.42, 0]), XA, [{ len: 0.26, r0: 0.12, r1: 0.03 }], 0, 10); B.slot = 6; [-1, 1].forEach(function (s) { sphere(B, vadd(q, [0.55, 0.55, s * 0.17]), 0.045, 1, 5, 6); }); });
+        rope([vadd(wc, [-1.35, 0.4, 0]), [x + 1, up * 0.6, -1.4], [x, up + 2.75, 0], [x, up + 2.7, 0.05]], 0.05, PORC); post(vadd(wc, [0, -1.5, 0])); on(ta, wc, 'squeak'); on(ta + 1.1, wc, 'squeak'); on(ta + 2.1, wc, 'squeak');
+        B.slot = 6; mv(function (t) { var h = up + 2.6 - y(t) + 0.3; return frameM([1, 0, 0], [0, h, 0], [0, 0, 1], [x, y(t) - 0.3, 0]); }, function () { [-1, 1].forEach(function (s) { rod([0, 0, s * 0.8], [0, 1, s * 0.03], 0.03, 1); }); });
+      }
+      on(tb, [x, up, 0], 'ding'); tl.wait(0.2).to([x + 1.1, up - 0.25, 0], 0.35, function (u) { return u * u; }).line([x + 5, up - 0.4, 0], 3); shelf(x + 1, x + 5, up - 0.4); st.wide = 1.3; through(tl); exit(tl.pos, 0);
+    },
+    screw: function () {   // an Archimedes screw
+      var a = rnd(0.6, 0.8), L = rnd(8, 11), o = [1.6, -0.1, 0], ax = [Math.cos(a), Math.sin(a), 0], e = vmad(o, ax, L), tl = track([0, 0, 0]).line(o, st.v0), t1 = tl.now, i; shelf(-0.3, 1.3, 0); tl.to(e, L / 2.6, function (u) { return u; }); var t2 = tl.now;
+      glass(function () { tube(B, line3(vmad(o, ax, -0.6), vmad(e, ax, 0.6), 30), function () { return 1.0; }, { seg: 20 }); }); var U = [-ax[1], ax[0], 0], oc = vmad(o, U, 0.35);
+      withSlot(3, function () { [0.2, 0.5, 0.8].forEach(function (f) { ring(vmad(mix3(o, e, f), U, 0), U, ZA, 1.04, 0.09, { seg: 6 }); post(vmad(mix3(o, e, f), U, -1.05)); }); });
+      B.slot = RED; mv(function (t) { return rotAbout(oc, ax, (t > 0 ? clamp(t, 0, t2 + 1) : 0) * 2.6 / 1.3 * Math.PI * 2 * -1 + animT * 0.4); }, function () { var c = [], n = Math.round((L + 0.8) / 1.3 * 20); for (i = 0; i <= n; i++) c.push(vadd(vmad(oc, ax, -0.4 + (L + 0.8) * i / n), vmul(around(U, ZA, i / 20 * Math.PI * 2), 0.52))); tube(B, c, function () { return 0.075; }, { seg: 5 }); B.slot = 0; rod(vmad(oc, ax, -0.5), vmad(oc, ax, L + 1.4), 0.1); var g = vmad(oc, ax, L + 1.5); ring(g, U, ZA, 0.7, 0.12, { seg: 6 }); for (i = 0; i < 10; i++) { var d = around(U, ZA, i * Math.PI / 5); box(B, vmad(g, d, 0.86), d, ax, vcross(d, ax), [0.12, 0.1, 0.1], 0); if (i % 2) rod(g, vmad(g, d, 0.7), 0.06); } });
+      on(t1, o, 'whir'); on(t1 + 1.6, mix3(o, e, 0.5), 'whir', { v: 0.8 }); var ex = e[0] + 1.6; tl.fly([ex, e[1] - 0.3, 0], 0.35); on(tl.now, tl.pos, 'tock'); tl.line([ex + 3.5, e[1] - 0.3, 0], 3); shelf(ex - 0.7, ex + 3.5, e[1] - 0.3); st.wide = 1.25; through(tl); exit(tl.pos, 0);
+    },
+    wheel: function () {   // a wheel of teacups
+      var Rw = rnd(3, 4), n = 8, a0 = Math.PI + 0.5, c = [1.4 + Rw * Math.cos(0.5), Rw * Math.sin(0.5) + 0.15, 0], tl = track([0, 0, 0]), t1, t2, tot = Math.PI + 0.5 - 0.35, i;
+      function th(t) { return tot * sm((t - t1) / 3.4); }
+      function cupAt(t, i) { var a = a0 + i * Math.PI * 2 / n - th(t); return [c[0] + Math.cos(a) * Rw, c[1] + Math.sin(a) * Rw, 0]; }
+      t1 = 0; var c0 = cupAt(-1, 0); shelf(-0.3, c0[0] - 0.95, 0); tl.line([c0[0] - 0.8, 0, 0], st.v0).fly([c0[0], c0[1] - 0.1, 0], 0.55); t1 = tl.now; on(t1, c0, 'clink'); tl.add(3.4, function (u) { var q = cupAt(t1 + u * 3.4, 0); return [q[0], q[1] - 0.1, q[2]]; }); t2 = tl.now;
+      B.slot = 0; mv(function (t) { return rotAbout(c, ZA, -th(t)); }, function () { [-0.95, 0.95].forEach(function (z) { ring(vmad(c, ZA, z), XA, YA, Rw, 0.11, { seg: 6 }); for (var k = 0; k < n; k++) rod(vmad(c, ZA, z), vadd(vmad(c, ZA, z), vmul(around(XA, YA, a0 + k * Math.PI * 2 / n), Rw)), 0.07); }); for (var k = 0; k < n; k++) { var d = vadd(c, vmul(around(XA, YA, a0 + k * Math.PI * 2 / n), Rw)); rod(vmad(d, ZA, -0.95), vmad(d, ZA, 0.95), 0.05); } });
+      for (i = 0; i < n; i++) (function (i) { B.slot = [PORC, RED, YELLOW, BLUE, PINK, LEAF][i % 6]; mv(function (t) { var q = cupAt(t, i), tp = i ? 0 : -1.5 * sm((t - t2) / 0.3) * (1 - sm((t - t2 - 1.4) / 0.6)); return mmul(shift(q), rotAbout([0, 0, 0], ZA, tp + 0.05 * Math.sin(animT * 2 + i))); }, function () { lathe(B, [0, -0.72, 0], YA, [{ len: 0.7, r0: 0.35, r1: 0.76, bulge: 0.1, cap1: false }], 0, 20); ring([0, -0.02, 0], XA, ZA, 0.76, 0.05, { seg: 6 }); ring([-0.82, -0.32, 0], XA, YA, 0.2, 0.055, { seg: 5 }); }); })(i);
+      withSlot(1, function () { [-1, 1].forEach(function (s) { rod(vmad(c, ZA, s * 1.2), [c[0] - 1.6, c[1] - Rw - 1.6, s * 1.5], 0.14); rod(vmad(c, ZA, s * 1.2), [c[0] + 1.6, c[1] - Rw - 1.6, s * 1.5], 0.14); post([c[0], c[1] - Rw - 1.6, s * 1.5]); rod([c[0] - 1.6, c[1] - Rw - 1.6, s * 1.5], [c[0] + 1.6, c[1] - Rw - 1.6, s * 1.5], 0.14); }); lathe(B, vmad(c, ZA, -1.3), ZA, [{ len: 2.6, r0: 0.24, r1: 0.24 }], 0, 16); });
+      var q = tl.pos, ey = q[1] - 0.9, ex = q[0] + 1.6; tl.wait(0.12).fly([ex, ey, 0], 0.25); on(tl.now, tl.pos, 'tock'); on(t1 + 1.2, c, 'whir', { v: 0.5 }); tl.line([ex + 3.2, ey, 0], 3.5); shelf(ex - 0.6, ex + 3.2, ey); st.wide = 1.35; through(tl); exit(tl.pos, 0);
+    },
+    train: function () {   // the ball rides in a wagon
+      var L = rnd(11, 16), tl = track([0, 0, 0]).line([1, 0, 0], st.v0), w0 = 2.4, y0 = -0.55, t1, t2, i; shelf(-0.3, 1.1, 0); tl.fly([w0, y0, 0], 0.2); t1 = tl.now; tl.wait(0.45); var ta = tl.now; tl.to([w0 + L, y0, 0], L / 4.2, function (u) { return u < 0.15 ? u * u / 0.15 * 0.54 : u > 0.85 ? 1 - (1 - u) * (1 - u) / 0.15 * 0.54 : 0.081 + (u - 0.15) / 0.7 * 0.838; }); t2 = tl.now;
+      function sx(t) { return tl.at(clamp(t, t1, t2))[0] - w0; }
+      var yr = y0 - 1.0; withSlot(3, function () { [-0.45, 0.45].forEach(function (z) { rod([w0 - 1.2, yr, z], [w0 + L + 4.6, yr, z], 0.07); }); }); withSlot(WOOD, function () { for (var x = w0 - 1; x < w0 + L + 4.6; x += 0.8) box(B, [x, yr - 0.12, 0], XA, YA, ZA, [0.13, 0.06, 0.8], 0); }); for (i = 0; i < 3; i++) post([w0 + (L + 3) * (i + 0.4) / 3, yr - 0.2, 0]);
+      function wheels(x, r, n) { B.slot = 7; for (var k = 0; k < n; k++) [-1, 1].forEach(function (s) { lathe(B, [x + k * 1.0, yr + r + 0.05, s * 0.5 - 0.06], ZA, [{ len: 0.12, r0: r, r1: r }], 0, 14); }); }
+      mv(function (t) { return shift([sx(t), 0, 0]); }, function () {
+        var x = w0 + 2.4, y = yr + 0.5; B.slot = RED; box(B, [x + 0.3, y, 0], XA, YA, ZA, [1.15, 0.14, 0.6], 0); box(B, [x - 0.45, y + 0.75, 0], XA, YA, ZA, [0.4, 0.65, 0.55], 0); B.slot = YELLOW; box(B, [x - 0.45, y + 1.48, 0], XA, YA, ZA, [0.55, 0.08, 0.68], 0); B.slot = LEAF; lathe(B, [x - 0.1, y + 0.55, 0], XA, [{ len: 1.35, r0: 0.44, r1: 0.44 }, { len: 0.12, r0: 0.5, r1: 0.4 }], 0, 20); B.slot = 0; lathe(B, [x + 0.95, y + 0.95, 0], YA, [{ len: 0.45, r0: 0.14, r1: 0.14 }, { len: 0.22, r0: 0.17, r1: 0.28 }], 0, 14); sphere(B, [x + 0.4, y + 1.02, 0], 0.17, 0, 8, 10); wheels(x - 0.4, 0.28, 3); B.slot = 0; rod([w0 + 0.8, y, 0], [x - 0.8, y, 0], 0.05);
+      });
+      var hx = w0 + 0.95; B.slot = BLUE; mv(function (t) { var tp = -0.75 * sm((t - t2 - 0.25) / 0.3) * (1 - sm((t - t2 - 1.8) / 0.5)); return mmul(shift([sx(t), 0, 0]), rotAbout([hx, y0 - 0.55, 0.7], XA, 0 - tp)); }, function () { box(B, [w0, y0 - 0.58, 0], XA, YA, ZA, [0.85, 0.07, 0.66], 0); [-1, 1].forEach(function (s) { box(B, [w0 + s * 0.85, y0 - 0.25, 0], XA, YA, ZA, [0.06, 0.36, 0.66], 0); }); box(B, [w0, y0 - 0.25, -0.66], XA, YA, ZA, [0.85, 0.36, 0.06], 0); box(B, [w0, y0 - 0.42, 0.66], XA, YA, ZA, [0.85, 0.14, 0.06], 0); wheels(w0 - 0.5, 0.25, 2); });
+      on(t1, [w0, y0, 0], 'clunk'); on(ta, [w0 + 2, 0, 0], 'choo', { v: 1.4 }); for (i = 0; i < 16; i++) (function (s) { on(ta + s, [w0 + 3.35 + sx(ta + s), yr + 2.3, 0], i % 2 ? 'chug' : null, { k: 0, n: 3, d: YA, v: 0.6 }); })((t2 - ta) * i / 16); on(t2, [w0 + L, 0, 0], 'choo');
+      var xe = w0 + L, ye = y0 - 1.5; tl.wait(0.4).to([xe, y0 - 0.15, 0.75], 0.3, function (u) { return u * u; }).fly([xe, ye, 1.9], 0.02); on(tl.now, tl.pos, 'tock');
+      var c = resample(catmull([[xe, ye, 1.9], [xe + 1.2, ye - 0.15, 2.7], [xe + 3, ye - 0.4, 2.9], [xe + 6.5, ye - 0.8, 2.9]], 10), 0.25); tl.roll(c, 2.5); rails(c, { tie: RED }); withSlot(WOOD, function () { box(B, [xe, ye - 0.62, 1.8], XA, YA, ZA, [0.9, 0.08, 0.75], 0); }); st.wide = 1.15; through(tl); exit(tl.pos, 0);
+    },
+    gadget: gadget,
+    start: startStep
+  };
+  function fin(c, a) { exit(c[c.length - 1], a); }
+  function exit(p, a) { st.exit = p.slice(); st.turn = a || 0; }
+  function shuffled(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(R() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function fuseSpark(at1, t0, t1) { var m; m = mv(function (t) { m.hide = t < t0 || t > t1; return m.hide ? IDENT : shift(at1(t)); }, function () { sphere(B, [0, 0, 0], 0.13, 3, 8, 10); }); for (var s = t0; s < t1; s += 0.07) on(s, at1(s), null, { k: 1, n: 3 }); }
+
+  /* ---------- the gadget: a random trigger, link, funny object and way of letting the next ball go ---------- */
+  var TRIG = {
+    button: function (x) { B.slot = RED; var t1; function h(t) { return shift([0.28 * sm((t - t1) / 0.08), 0, 0]); } mv(h, function () { lathe(B, [x + 0.52, 0, 0], XA, [{ len: 0.3, r0: 0.42, r1: 0.5, bulge: 0.03 }, { len: 0.5, r0: 0.16, r1: 0.16 }], 0, 22); }); withSlot(YELLOW, function () { box(B, [x + 1.5, 0, 0], XA, YA, ZA, [0.35, 0.55, 0.6], 0); }); return { hit: function (t) { t1 = t; on(t, [x, 0, 0], 'click'); }, out: [x + 1.5, 0.55, 0] }; },
+    lever: function (x) { var t1, pv = [x + 0.62, -0.5, 0]; B.slot = LEAF; mv(function (t) { return rotAbout(pv, ZA, -0.75 * sm((t - t1) / 0.14)); }, function () { box(B, vadd(pv, [0, 0.75, 0]), XA, YA, ZA, [0.08, 0.75, 0.5], 0); B.slot = RED; sphere(B, vadd(pv, [0, 1.65, 0]), 0.24, 0, 10, 12); }); withSlot(0, function () { lathe(B, vadd(pv, [0, 0, -0.7]), ZA, [{ len: 1.4, r0: 0.13, r1: 0.13 }], 0, 12); }); return { hit: function (t) { t1 = t; on(t, [x, 0, 0], 'clunk'); }, out: vadd(pv, [0.75, 0.2, -0.3]) }; },
+    bell: function (x) { var t1, pv = [x + 1.05, 2.5, 0]; B.slot = 0; mv(function (t) { var a = t - t1; return rotAbout(pv, ZA, a > 0 ? 0.5 * Math.exp(-a * 1.4) * Math.sin(a * 7) : 0); }, function () { rod(pv, vadd(pv, [0, -1.0, 0]), 0.05); lathe(B, vadd(pv, [0, -2.4, 0]), YA, [{ len: 0.12, r0: 0.72, r1: 0.66 }, { len: 0.9, r0: 0.62, r1: 0.36, bulge: 0.06 }, { len: 0.4, r0: 0.36, r1: 0.12 }], 0, 24); }); withSlot(1, function () { [-1, 1].forEach(function (s) { rod([pv[0], -0.5, s * 0.88], [pv[0], 2.5, s * 0.88], 0.09); }); rod([pv[0], 2.5, -0.88], [pv[0], 2.5, 0.88], 0.09); }); return { hit: function (t) { t1 = t; on(t, [x, 0, 0], 'ding'); }, out: vadd(pv, [0, 0, -0.88]), stop: -0.15 }; },
+    trap: function (x) { var t1, pv = [x + 0.75, -0.42, 0]; withSlot(TERRA, function () { box(B, [x + 0.75, -0.47, 0], XA, YA, ZA, [1.25, 0.05, 0.7], 0); }); withSlot(YELLOW, function () { box(B, [x + 0.78, -0.22, 0], vnorm([1, 0.25, 0]), vnorm([-0.25, 1, 0]), ZA, [0.24, 0.2, 0.3], 0); }); B.slot = 3; mv(function (t) { return rotAbout(pv, ZA, Math.PI * 0.72 * clamp((t - t1) / 0.09, 0, 1)); }, function () { [-1, 1].forEach(function (s) { rod(vadd(pv, [0, 0, s * 0.6]), vadd(pv, [1.15, 0.05, s * 0.6]), 0.05); }); rod(vadd(pv, [1.15, 0.05, -0.6]), vadd(pv, [1.15, 0.05, 0.6]), 0.05); }); return { hit: function (t) { t1 = t; on(t, [x, 0, 0], 'snap', { k: 1, n: 8 }); }, out: [x + 1.95, -0.4, 0] }; },
+    drum: function (x) { var t1; B.slot = PORC; mv(function (t) { var a = t - t1; return shift([a > 0 ? 0.12 * Math.exp(-a * 6) * Math.cos(a * 40) : 0, 0, 0]); }, function () { B.slot = RED; lathe(B, [x + 0.55, 0.35, 0], XA, [{ len: 0.9, r0: 0.85, r1: 0.85 }], 0, 28); B.slot = PORC; lathe(B, [x + 0.5, 0.35, 0], XA, [{ len: 0.06, r0: 0.8, r1: 0.8 }], 0, 28); B.slot = 0; ring([x + 0.55, 0.35, 0], YA, ZA, 0.86, 0.07, { seg: 6 }); ring([x + 1.42, 0.35, 0], YA, ZA, 0.86, 0.07, { seg: 6 }); }); return { hit: function (t) { t1 = t; on(t, [x, 0, 0], 'drum', { v: 1.4 }); }, out: [x + 1.5, 0.6, -0.3] }; }
+  };
+  var LINK = {   // how the message travels: [seconds per unit, rope colour, sound]
+    fuse: function (P, t0, t1, at1) { withSlot(PORC, function () { tube(B, P, function () { return 0.05; }, { seg: 5 }); }); fuseSpark(at1, t0, t1); on(t0, P[0], 'sizzle'); },
+    wire: function (P, t0, t1, at1) { withSlot(RED, function () { tube(B, P, function () { return 0.075; }, { seg: 6 }); }); var m = mv(function (t) { m.hide = t < t0 || t > t1; return m.hide ? IDENT : shift(at1(t)); }, function () { sphere(B, [0, 0, 0], 0.26, 3, 10, 12); }); on(t0, P[0], 'zap', { k: 1, n: 16 }); on(t1, P[P.length - 1], 'zap', { k: 1, n: 16 }); },
+    string: function (P, t0, t1, at1) { withSlot(PORC, function () { tube(B, P, function () { return 0.045; }, { seg: 5 }); }); [0.3, 0.7].forEach(function (f) { var c = P[Math.round(f * (P.length - 1))]; pulley(vadd(c, [0, -0.36, 0]), 0.34); withSlot(0, function () { rod(vadd(c, [0, -0.36, 0]), vadd(c, [0, -2.2, 0]), 0.08); }); post(vadd(c, [0, -2.2, 0])); }); B.slot = RED; mv(function (t) { return shift(at1(clamp(t, t0, t1))); }, function () { sphere(B, [0, 0, 0], 0.2, 0, 10, 12); lathe(B, [0, -0.6, 0], YA, [{ len: 0.45, r0: 0.02, r1: 0.18 }], 0, 10); }); on(t0, P[0], 'whir', { v: 0.7 }); },
+    capsule: function (P, t0, t1, at1) { glass(function () { tube(B, P, function () { return 0.36; }, { seg: 12 }); }); withSlot(0, function () { [2, P.length - 3].forEach(function (i) { ring(P[i], perp(vnorm(vsub(P[i + 1], P[i - 1]))), vcross(vnorm(vsub(P[i + 1], P[i - 1])), perp(vnorm(vsub(P[i + 1], P[i - 1])))), 0.38, 0.07, { seg: 6 }); }); }); B.slot = YELLOW; mv(function (t) { var a = at1(clamp(t, t0, t1)), b = at1(clamp(t + 0.05, t0 + 0.06, t1 + 0.0001)), T = vsub(b, a); T = vlen(T) < 1e-4 ? XA : vnorm(T); var N = perp(T); return frameM(T, N, vcross(T, N), a); }, function () { lathe(B, [-0.35, 0, 0], XA, [{ len: 0.12, r0: 0.16, r1: 0.25 }, { len: 0.46, r0: 0.22, r1: 0.22 }, { len: 0.12, r0: 0.25, r1: 0.16 }], 0, 14); }); on(t0, P[0], 'whoosh', { v: 0.8 }); },
+    ladybird: function (P, t0, t1, at1) { withSlot(WOOD, function () { tube(B, P, function () { return 0.12; }, { seg: 7 }); }); movers.push({ type: 'fn', shared: pick([CRIT.ladybug, CRIT.beetle]), ph: 0, t: 0, boost: 0, spinA: 0, spinV: 0, fn: function (t) { var u = clamp(t, t0, t1), a = at1(u), T = vnorm(vsub(at1(Math.min(t1, u + 0.05)), at1(Math.max(t0, u - 0.05)))), n = vnorm(vsub(YA, vmul(T, vdot(T, YA)))), X = vcross(n, T); return frameM(vmul(X, 1.5), vmul(n, 1.5), vmul(T, 1.5), vmad(a, n, 0.12 + (t > t0 && t < t1 ? 0.05 * Math.abs(Math.sin(t * 16)) : 0))); } }); on(t0, P[0], 'squeak', { v: 0.7 }); }
+  };
+  var LINKV = { fuse: 7, wire: 13, string: 7, capsule: 11, ladybird: 6 };
+  var FREE = {   // each returns when the ball at x gets going, for a signal at time t
+    gate: function (x, t) { B.slot = RED; mv(function (s) { return shift([0, 1.7 * sm((s - t) / 0.25), 0]); }, function () { box(B, [x + 0.62, 0.2, 0], XA, YA, ZA, [0.07, 0.68, 0.75], 0); B.slot = PORC; box(B, [x + 0.54, 0.25, 0], XA, vnorm([0, 1, 1]), vnorm([0, -1, 1]), [0.02, 0.1, 0.7], 0); }); withSlot(0, function () { [-1, 1].forEach(function (s) { rod([x + 0.62, -0.5, s * 0.86], [x + 0.62, 2.7, s * 0.86], 0.08); }); rod([x + 0.62, 2.7, -0.86], [x + 0.62, 2.7, 0.86], 0.08); }); on(t, [x, 1, 0], 'click'); return { go: t + 0.15, v: 2.6, at: [x + 0.62, 2.7, -0.86] }; },
+    boot: function (x, t) { return swinger(x, t, function (p) { B.slot = BLUE; tube(B, line3(p, vadd(p, [0, -2.2, 0]), 6), function (i) { return 0.3 - 0.015 * i; }, { seg: 12 }); B.slot = TERRA; lathe(B, vadd(p, [0, -2.95, 0]), YA, [{ len: 0.95, r0: 0.34, r1: 0.4 }, { len: 0.12, r0: 0.45, r1: 0.45 }], 0, 16); ellipsoid(B, vadd(p, [0.32, -2.98, 0]), XA, YA, ZA, [0.62, 0.3, 0.33], 0, 10, 16); B.slot = 7; box(B, vadd(p, [0.22, -3.27, 0]), XA, YA, ZA, [0.66, 0.06, 0.33], 0); }, 'clunk'); },
+    mallet: function (x, t) { return swinger(x, t, function (p) { B.slot = WOOD; rod(p, vadd(p, [0, -3.05, 0]), 0.09); B.slot = [RED, YELLOW, 7][ri(0, 2)]; lathe(B, vadd(p, [-0.5, -3.1, 0]), XA, [{ len: 0.14, r0: 0.4, r1: 0.45 }, { len: 1.05, r0: 0.4, r1: 0.4 }, { len: 0.14, r0: 0.45, r1: 0.4 }], 0, 20); }, 'knock'); },
+    glove: function (x, t) {
+      var go = t + 0.1, x0 = x - 4.2; function ext(s) { return s < t ? 0 : s < go ? (s - t) / 0.1 * 1.55 : 1.55 * Math.max(0.12, Math.exp(-(s - go) * 1.6) * (0.75 + 0.25 * Math.cos((s - go) * 16))); }
+      withSlot(BLUE, function () { box(B, [x0 - 0.4, 0.1, 0], XA, YA, ZA, [0.5, 0.6, 0.65], 0); });
+      B.slot = 3; mv(function (s) { return frameM([1.6 + ext(s), 0, 0], [0, 1, 0], [0, 0, 1], [x0 + 0.1, 0.05, 0]); }, function () { var c = []; for (var i = 0; i <= 90; i++) c.push([i / 90, 0.26 * Math.cos(i / 90 * 14 * Math.PI), 0.26 * Math.sin(i / 90 * 14 * Math.PI)]); tube(B, c, function () { return 0.035; }, { seg: 4 }); });
+      B.slot = RED; mv(function (s) { return shift([ext(s), 0, 0]); }, function () { var q = [x0 + 2.1, 0.05, 0]; ellipsoid(B, q, XA, YA, ZA, [0.52, 0.46, 0.44], 0, 14, 18); ellipsoid(B, vadd(q, [-0.05, 0.32, 0.22]), XA, YA, ZA, [0.32, 0.18, 0.17], 0, 10, 12); B.slot = PORC; lathe(B, vadd(q, [-0.72, 0, 0]), XA, [{ len: 0.36, r0: 0.36, r1: 0.34 }], 0, 16); });
+      on(go, [x, 0, 0], 'punch', { k: 1, n: 10 }); return { go: go, v: 6.5, at: [x0 - 0.4, 0.7, 0], from: x0 - 1.1 };
+    },
+    teacup: function (x, t) { B.slot = pick([PORC, PINK, YELLOW]); var pv = [x + 0.55, 0.9, 0]; mv(function (s) { return rotAbout(pv, ZA, -1.75 * sm((s - t) / 0.35) + 1.75 * sm((s - t - 1.8) / 0.8)); }, function () { lathe(B, [x, 0.55, 0], YA, [{ len: 0.75, r0: 0.4, r1: 0.78, bulge: 0.12, cap1: false }], 0, 22); ring([x, 1.3, 0], XA, ZA, 0.78, 0.05, { seg: 6 }); ring([x - 0.85, 0.95, 0], XA, YA, 0.24, 0.06, { seg: 5 }); }); withSlot(0, function () { [-1, 1].forEach(function (s) { rod([x + 0.55, -0.5, s * 0.86], [x + 0.55, 0.9, s * 0.86], 0.08); }); rod([x + 0.55, 0.9, -0.86], [x + 0.55, 0.9, 0.86], 0.07); }); on(t + 0.1, [x, 1, 0], 'clink'); return { go: t + 0.18, v: 3, cup: true, at: [x + 0.55, 0.9, -0.86] }; }
+  };
+  function swinger(x, t, build, snd) {   // something on a pivot that draws back, then swings into the ball
+    var pv = [x - 1.0 - 0.45, 3.05, 0], hit = t + 0.52; function a(s) { s -= t; if (s < 0) return -0.12; if (s < 0.36) return -0.12 - 0.85 * sm(s / 0.36); if (s < 0.6) return -0.97 + 1.55 * Math.pow((s - 0.36) / 0.24, 1.5); return 0.58 * Math.exp(-(s - 0.6) * 1.2) * Math.cos((s - 0.6) * 4.5); }
+    mv(function (s) { return rotAbout(pv, ZA, a(s)); }, function () { build(pv); });
+    withSlot(0, function () { [-1, 1].forEach(function (s) { rod([pv[0], -0.5, s * 0.9], [pv[0], pv[1], s * 0.9], 0.1); }); rod(vadd(pv, [0, 0, -0.9]), vadd(pv, [0, 0, 0.9]), 0.1); });
+    on(hit, [x, 0, 0], snd, { v: 1.3 }); on(hit - 0.15, [x, 0, 0], 'whoosh', { v: 0.35 }); return { go: hit, v: 5.5, at: vadd(pv, [0, 0, -0.9]) };
+  }
+  function gadget() {
+    var xT = 2.4, tk = pick(Object.keys(TRIG)), n = chance(0.35) ? 2 : 1, gx = xT + 3.4, th = THEMES[areas[0].t].q, i, kinds = [];
+    shelf(-0.3, xT + 2.2, 0); var trig = TRIG[tk](xT), tin = track([0, 0, 0]).line([xT + (trig.stop || 0), 0, 0], st.v0), t = tin.now; trig.hit(t); tin.to([xT - 0.35, 0, 0], 0.5); look3(0, tin);
+    var from = trig.out, links = shuffled(Object.keys(LINK)), li = 0;
+    function link(a, b, t0) {
+      var hgt = Math.max(a[1], b[1]) + rnd(1.4, 2.2), k = links[li++ % links.length], P = resample(catmull([a, [a[0] + 0.5, hgt, a[2] - 0.4], [(a[0] + b[0]) / 2, hgt + 0.3, (a[2] + b[2]) / 2], [b[0] - 0.4, hgt, b[2]], b], 10), 0.2), L = P.length * 0.2 / LINKV[k], q = { pts: P, S: P.map(function (_, j) { return j / (P.length - 1); }) }, t1 = t0 + L;
+      function at1(s) { return pathAt(q, clamp((s - t0) / L, 0, 1)).p; }
+      LINK[k](P, t0, t1, at1); look3(t0, at1); return t1;
+    }
+    t += 0.12;
+    for (i = 0; i < n; i++) {
+      var k, tries = 0; do { k = wpick(th); tries++; } while ((rube.gags.indexOf(k) >= 0 || !DEV[k]) && tries < 20); rube.gags.push(k); if (rube.gags.length > 7) rube.gags.shift(); kinds.push(k);
+      var r = DEV_R[k], c = [gx + r * 0.62, 1.3, -(r * 0.62 + 1.7)]; gx += r * 1.25 + 1.4;
+      var ta = link(from, vadd(c, [-r * 0.14, r * 0.05, r * 0.05]), t); B.slot = ri(0, 5);
+      var dv = { c: c, r: r * 0.75, kind: k, movers: [], id: 900 + i, wet: false }; curDev = dv; devs.push(dv); DEV[k](900 + i, c); curDev = null; st.hang.push([c, r]);
+      (function (dv) { on(ta, c, null, { fn: function () { react(dv, prox(vdist(dv.c, cam.pos) * 0.6)); } }); })(dv); on(ta, c, null, { k: 1, n: 12 }); look3(ta, [c[0], c[1] - 0.2, c[2] + 1]); on(ta + 0.45, c, null, { fn: (function (dv) { return function () { react(dv, 0); }; })(dv) });
+      from = vadd(c, [r * 0.14, r * 0.05, r * 0.05]); t = ta + 0.95;
+    }
+    var fk = pick(Object.keys(FREE)), x = gx + 2.4, aim = { gate: [0.62, 2.7, -0.86], boot: [-1.45, 3.05, -0.9], mallet: [-1.45, 3.05, -0.9], glove: [-4.6, 0.7, 0], teacup: [0.55, 0.9, -0.86] }[fk];
+    var tb = link(from, vadd([x, 0, 0], aim), t), f = FREE[fk](x, tb), tl = track([x, f.cup ? 1.05 : 0, 0]).wait(f.go); if (f.cup) tl.fly([x + 1.7, 0, 0], 0.12); var x1 = x + 5; tl.line([x1, 0, 0], f.v); if (f.cup) on(f.go + 0.35, [x + 1.7, 0, 0], 'tock');
+    shelf(fk === 'glove' ? x - 5.2 : x - 1.9, x1, 0); look3(tb, [x, 0.3, 0]); look3(f.go, tl);
+    var nb = newBall(); ball(st.inB, tin, 0); ball(nb, tl, null, tl.now); st.outB = nb; st.dur = tl.now; st.v = tl.v; st.wide = 1.1; exit(tl.pos, 0);
+    st.name = kinds.map(function (k) { return NAMES[k] || k; }).join(' + '); st.name = { button: 'Button', lever: 'Lever', bell: 'Bell', trap: 'Mousetrap', drum: 'Drum' }[tk] + ' \u2192 ' + st.name.toLowerCase() + ' \u2192 ' + { gate: 'gate', boot: 'boot', mallet: 'mallet', glove: 'boxing glove', teacup: 'teacup' }[fk];
+  }
+
+  /* ---------- the first step: a string to pull and a ball to push ---------- */
+  function startStep() {
+    var go = 0.52, tl = track([0, 0, 0]).wait(go).line([5, 0, 0], 5), hx = 1.9, hz = 1.7, hy = 1.6, top = 5.4; shelf(-3.4, 5, 0, { w: 1.1 });
+    withSlot(3, function () { ring([0, -0.47, 0], XA, ZA, 0.36, 0.06, { seg: 6 }); });
+    swingerStart(go);
+    withSlot(1, function () { tube(B, resample(catmull([[-3, -0.5, -0.9], [-3, 4.4, -0.9], [-2.3, top + 0.3, -0.6], [0, top + 0.5, 0.4], [hx + 0.1, top + 0.3, hz]], 10), 0.2), function () { return 0.15; }, { seg: 8 }); }); pulley([hx, top - 0.1, hz], 0.32); pulley([-1.45, top - 0.1, 0], 0.32);
+    rope([[hx, top + 0.2, hz], [0.3, top + 0.22, 0.8], [-1.45, top + 0.2, 0], [-1.75, 4.2, 0], [-1.5, 3.1, 0]], 0.045, PORC);
+    B.slot = PORC; mv(function () { var h = top - 0.1 - hy + pullY(); return frameM([1, 0, 0], [0, h, 0], [0, 0, 1], [hx, top - 0.1 - h, hz]); }, function () { rod([0, 0, 0], [0, 1, 0], 0.045); });
+    B.slot = RED; var hm = mv(function () { return shift([hx + 0.04 * Math.sin(animT * 1.7), hy - pullY(), hz]); }, function () { ring([0, -0.42, 0], XA, YA, 0.42, 0.13, { seg: 10 }); B.slot = YELLOW; sphere(B, [0, 0.06, 0], 0.18, 0, 10, 12); });
+    devs.push({ c: [hx, hy - 0.4, hz], r: 0.95, kind: 'pull', movers: [hm], id: 1 }, { c: [0, 0, 0], r: 0.7, kind: 'push', movers: [], id: 2 });
+    lamp([-3, 5.2, -0.9]); st.outB = st.inB; ball(st.inB, tl, null, tl.now); st.dur = tl.now; st.v = tl.v; look3(-1e9, [0.6, 1.5, 0.6]); look3(go, tl); st.ready = true; st.wide = 0.95; exit(tl.pos, 0);
+  }
+  function pullY() { return 1.25 * (rube ? rube.pull : 0); }
+  function swingerStart(go) { var f = FREE.boot(0, 0); st.ev.forEach(function (e) { e.o.boot = true; }); return f; }
+
+  /* ---------- running it ---------- */
+  var RNAME = { curve: 'Rolling along', sbend: 'S-bend', hills: 'Rolling hills', glasstube: 'Glass tube', loop: 'Loop the loop', helix: 'Spiral', dominoes: 'Dominoes', stairs: 'Musical stairs', pegs: 'Peg board', trampolines: 'Mushrooms and drums', cradle: 'Newton\u2019s cradle', seesaw: 'Seesaw', cannon: 'Cannon', wrecking: 'Wrecking ball', screw: 'Screw lift', wheel: 'Teacup wheel', train: 'Train ride', start: 'Pull the string' };
+  var RTRACK = { curve: 3, sbend: 2, hills: 1.5, glasstube: 1.5, loop: 1.3, helix: 1.2 }, RUP = { seesaw: 1, cannon: 1, wrecking: 1, lift: 1.5, screw: 1, wheel: 1 }, RFLAT = { dominoes: 1.4, trampolines: 1, cradle: 1, train: 1 }, RDOWN = { stairs: 1.2, pegs: 1.2 };
+  function choose() {
+    var r = rube, y = r.p[1], w = {}, k;
+    if (!r.n) return 'start';
+    if (r.lastTrack) { if (chance(S.rgags) && y > -14) { return 'gadget'; } [[RUP, y > 9 ? 0 : clamp(1.25 - y * 0.12, 0.15, 3)], [RFLAT, 1.3], [RDOWN, y < -9 ? 0 : clamp(1.5 + y * 0.15, 0.5, 3)]].forEach(function (q) { for (k in q[0]) if (q[1]) w[k] = q[0][k] * q[1]; }); }
+    else { for (k in RTRACK) w[k] = RTRACK[k]; if (y < -4) { delete w.helix; delete w.loop; } }
+    r.hist.forEach(function (h) { if (w[h] && Object.keys(w).length > 1) delete w[h]; }); return wpick(w);
+  }
+  function addStep(force) {   // build the next step where the last one ends
+    var r = rube, k; R = mulberry(((S.seed | 0) * 2654435761 + 99 + r.n * 83492791) | 0); k = force || choose();
+    B = new Builder(); GB = new Builder(); marbles = []; swims = []; ports = []; occ = []; eyes = []; sockets = []; cols3 = []; movers = []; paths = []; devs = []; lights = []; emitters = []; plugs = []; curDev = null;
+    var TH = ['workshop', 'kitchen', 'clock', 'garden', 'sea', 'toys', 'space', 'fractal']; areas = [{ t: S.theme === 'mixed' ? pick(TH) : S.theme, p: [0, 0, 0] }];
+    st = { ev: [], foc: [], posts: [], hang: [], inB: r.ball, v0: r.v, wide: 1, trim: r.trim, want: clamp(rnd(-0.75, 0.75) - r.h, -1, 1), v: 4 }; B.slot = 0;
+    STEP[k](); var s = st, e = s.exit, isT = !!RTRACK[k];
+    var y0 = -4.6, cp = s.drop ? [[0, y0, 0], [0.8, y0 - 0.5, 0], [1.2, y0 + e[1] * 0.6, 0], [2.6, y0 + e[1], 0], [e[0] * 0.6 + 1, y0 + e[1], e[2]]] : e[1] > 2 ? [[0, y0, 0], [e[0] * 0.4, y0, e[2] * 0.3], [e[0] - 4, y0 + 0.2, e[2]], [e[0] - 2, y0 + e[1] * 0.55, e[2]]] : [[0, y0, 0], [e[0] * 0.33, y0 + e[1] * 0.2, 0]].concat([[e[0] - Math.cos(s.turn) * e[0] * 0.3, y0 + e[1] * 0.85, e[2] - Math.sin(s.turn) * e[0] * 0.3]]);
+    cp.push([e[0], y0 + e[1], e[2]]); var tr = resample(catmull(cp, 12), 0.4); tr.push(cp[cp.length - 1]);
+    withSlot(r.pipe, function () { tube(B, tr, function () { return 0.6; }, { seg: 14 }); }); withSlot(3, function () { for (var i = 0; i < tr.length - 1; i += 16) { var T = vnorm(vsub(tr[i + 1], tr[i])); lathe(B, vmad(tr[i], T, -0.2), T, [{ len: 0.4, r0: 0.78, r1: 0.78 }], 0, 16); } });
+    function near(p) { var b = tr[0], d = 1e9; tr.forEach(function (q) { var h = Math.hypot(q[0] - p[0], q[2] - p[2]) + Math.max(0, q[1] - p[1] + 1) * 4; if (h < d) { d = h; b = q; } }); return b; }
+    function toTrunk(p, d, rad, sl) {   // a pipe from p, leaving along d, into the big pipe
+      var q = near(p), low = Math.min(q[1] + 1.2, p[1] - 0.4), flat = Math.hypot(q[0] - p[0], q[2] - p[2]);
+      withSlot(sl, function () { tube(B, resample(catmull(flat < 0.7 ? [p, mix3(p, q, 0.5), q] : [p, vmad(p, d, 1.1), [p[0] + (d[0] || 0) * 1.4, (p[1] + low) / 2, p[2] + (d[2] || 0) * 1.4], [mix3(p, q, 0.25)[0], low, mix3(p, q, 0.25)[2]], q], 8), 0.25), function () { return rad; }, { seg: 8 }); });
+    }
+    s.posts.forEach(function (p) { withSlot(st.trim, function () { lathe(B, vmad(p, YA, -0.2), YA, [{ len: 0.22, r0: 0.18, r1: 0.4 }], 0, 12); }); toTrunk(p, [0, -1, 0], 0.15, 1); });
+    // onlookers: devices on their own pipes behind the machine, and eyes on stalks that watch the ball
+    s.hang.forEach(function (q) { occ.push({ p: q[0], r: q[1] }); });
+    for (var i = 0, nd = Math.round(S.rscene * e[0] / 9 + rnd(-0.4, 0.4)); i < nd && k !== 'start'; i++) for (var t = 0; t < 8; t++) {
+      var th = THEMES[areas[0].t], dk = wpick(chance(S.quirky) ? th.q : th.c), dr = DEV_R[dk], low = chance(0.35), c = [rnd(0, e[0]), low ? Math.min(0, e[1]) - rnd(10, 15) : rnd(-3, 7) + e[1] * 0.5, low ? rnd(-9, 5) : -rnd(11, 19)];
+      if (occ.some(function (o) { return vdist(o.p, c) < (o.r + dr) * 0.8; })) continue; occ.push({ p: c, r: dr }); B.slot = ri(0, 5); curDev = { c: c, r: dr * 0.75, kind: dk, movers: [], id: i }; devs.push(curDev); DEV[dk](i, c); curDev = null; s.hang.push([c, dr]); break;
+    }
+    var free1 = ports; ports = []; s.hang.forEach(function (h) { var mine = free1.filter(function (p) { return vdist(p.p, h[0]) < h[1] * 1.3; }).sort(function (a, b) { return a.d[1] - b.d[1]; }).slice(0, 3); if (!mine.length) mine = [{ p: vadd(h[0], [0, -h[1] * 0.25, 0]), d: [0, -1, 0], r: 0.2 }]; mine.forEach(function (p, j) { toTrunk(p.p, p.d, clamp(p.r * 0.8, 0.12, 0.4), j ? 6 : ri(0, 5)); }); });
+    if (isT && chance(0.6)) for (i = 0; i < ri(1, 3); i++) { var ec = [e[0] * rnd(0.2, 0.9), Math.max(0, e[1]) + rnd(0.4, 2.2), e[2] * 0.5 - rnd(2.6, 4.2)], er = rnd(0.4, 0.75); withSlot(PINK, function () { toTrunk(vadd(ec, [0, -er * 0.8, 0]), [0, -1, 0], 0.13, pick([LEAF, PINK, 6])); }); addEye({ c: ec, r: er, look: [0, 0, 1], rest: [0, 0, 1], seed: rnd(100) }); }
+    if (chance(0.5) && k !== 'start') { var lp = [e[0] * 0.5, Math.max(0, e[1]) + 3.4, -2.3]; lamp(lp); toTrunk(vadd(lp, [0, -0.3, 0]), [0, -1, 0], 0.08, 1); }
+    // place it in the world
+    var ch = Math.cos(r.h), sh = Math.sin(r.h), cell = { rube: true, i: 0, j: 0, off: r.p.slice(), fr: frameM([ch, 0, sh], YA, [-sh, 0, ch], r.p), tris: B.tris() + GB.tris(), marbles: [], swims: [], paths: [], cols: [], movers: movers, eyes: eyes, devs: devs, flows: [], crawlers: [], lights: lights, emitters: emitters, plugs: [] };
+    cell.model = cell.fr; cell.world = upload(B); cell.glass = upload(GB);
+    movers.forEach(function (m) { if (m.shared) m.mesh = m.shared; else { cell.tris += m.b.tris(); m.mesh = upload(m.b); } m.b = null; m.mat = cell.fr; if (m.hide === undefined) m.hide = false; });
+    eyes.forEach(function (q) { q.c = toW(cell, q.c); q.rest = dirW(cell, q.rest || ZA); q.look = q.rest.slice(); }); devs.forEach(function (d) { d.c = toW(cell, d.c); }); lights.forEach(function (l) { l.p = toW(cell, l.p); }); emitters.forEach(function (m) { m.p = toW(cell, m.p); m.d = dirW(cell, m.d); });
+    s.ev.sort(function (a, b) { return a.t - b.t; }); s.foc.sort(function (a, b) { return a[0] - b[0]; });
+    cell.kind = k; cell.name = s.name || RNAME[k]; cell.ev = s.ev; cell.evI = 0; cell.foc = s.foc; cell.dur = s.dur; cell.wide = s.wide; cell.no = r.n; cell.t = -1; cell.mid = toW(cell, mix3([0, 0, 0], e, 0.5)); cell.rad = vlen(e) / 2 + 16; cell.heading = r.h;
+    r.p = toW(cell, e); r.h += s.turn; r.v = clamp(s.v, 2.5, 8); r.ball = s.outB; r.n++; r.lastTrack = isT; r.hist.push(k); if (r.hist.length > 7) r.hist.shift(); cells.push(cell); st = null; return cell;
+  }
+  function newRube() {
+    R = mulberry((S.seed | 0) * 7919 + 5); rube = { p: [0, 3, 0], h: 0, v: 4, n: 0, ball: pick(BALLS), trim: ri(0, 3), pipe: pick([0, 1, 2, 5]), gags: [], hist: [], lastTrack: false, cur: 0, t: 0, ready: true, pull: 0, pullTo: 0, T: 0, f: null, zoom: rube ? rube.zoom : 1, done: 0, speed: 0 };
+    for (var i = 0; i < 4; i++) addStep(); showRube();
+  }
+  function rubeCell() { for (var i = 0; i < cells.length; i++) if (cells[i].no === rube.cur) return cells[i]; return null; }
+  function rubeFire(how) {   // 'pull' swings the boot; 'push' sets the ball rolling straight away
+    if (!rube || !rube.ready) return false; var c = rubeCell(); rube.ready = false; c.how = how; c.t = how === 'push' ? 0.52 : 0;
+    if (how === 'push') c.movers[0].fn = (function () { return function () { return rotAbout([-1.45, 3.05, 0], ZA, -0.12); }; })(); else rube.pullTo = 1;
+    c.ev = c.ev.filter(function (e) { return !e.o.boot || how !== 'push'; }); play(how === 'push' ? 'tock' : 'click'); showRube(); return true;
+  }
+  function focusOf(c) { var f = null; c.foc.forEach(function (q) { if (f === null || c.t >= q[0]) f = q[1]; }); return toW(c, Array.isArray(f) ? f : f.at ? f.at(c.t) : f(c.t)); }
+  function updateRube(dt) {
+    var r = rube, c = rubeCell(), d = dt * S.rspeed; if (!c) return;
+    if (!grab) { r.pull += (r.pullTo - r.pull) * (1 - Math.pow(0.0005, dt)); if (r.pullTo && r.pull > 0.9) r.pullTo = 0; }
+    cells.forEach(function (q) { if (q.t >= 0) q.t += d; });
+    while (!r.ready && c.t >= c.dur) {
+      var over = c.t - c.dur; r.cur++; if (!cells.some(function (q) { return q.no === r.cur; })) addStep(); c = rubeCell(); c.t = over; r.done++; showRube();
+    }
+    cells.forEach(function (q) {
+      while (q.evI < q.ev.length && q.t >= q.ev[q.evI].t) {
+        var e = q.ev[q.evI++], p = toW(q, e.p), dd = vdist(p, cam.pos); if (e.o.fn) e.o.fn();
+        if (e.s) play(e.s, (e.o.v || 1) * prox(dd * 0.55), e.o.f); if (e.o.k != null && dd < 70) spawn(e.o.k, p, dirW(q, e.o.d || YA), e.o.n);
+      }
+    });
+    var p = focusOf(c); r.speed = r.lastP ? vdist(p, r.lastP) / Math.max(dt, 1e-3) : 0; r.lastP = p; r.f = r.f ? vadd(r.f, vmul(vsub(p, r.f), 1 - Math.pow(0.012, dt))) : p;
+    // keep the road ahead built and drop what is far behind; one step a frame
+    var last = cells[cells.length - 1]; if (last.no - r.cur < 7 && performance.now() - lastBuild > 120) { addStep(); lastBuild = performance.now(); }
+    if (cells[0].no < r.cur - 6) disposeCell(cells.shift());
+  }
+  function updateFollow(dt) {   // the camera keeps the action in view; drag to look round it, scroll or pinch to move closer
+    var r = rube, c = rubeCell(); if (!c || !r.f) return;
+    if (r.yaw == null) { r.yaw = c.heading; r.dist = 8.6 * c.wide; r.dir = [Math.cos(r.yaw), 0, Math.sin(r.yaw)]; }
+    r.yaw += (c.heading - r.yaw) * (1 - Math.pow(0.35, dt)); var held = performance.now() - lookHeld < 5000; if (!held) { cam.yawOff *= Math.pow(0.4, dt); cam.pitchOff *= Math.pow(0.4, dt); }
+    var X = [Math.cos(r.yaw), 0, Math.sin(r.yaw)], Z = [-X[2], 0, X[0]], tgt;
+    if (S.mode === 'ride') {
+      var v = r.pf ? vsub(r.f, r.pf) : X, l = vlen(v); r.pf = r.f.slice(); if (l > 0.02) r.dir = vnorm(vadd(r.dir, vmul(vsub(vnorm(vadd(vmul(v, 1 / l), vmul(X, 0.2))), r.dir), 1 - Math.pow(0.02, dt))));
+      var D = vnorm([r.dir[0], 0, r.dir[2]]); tgt = vadd(vmad(r.f, D, -2.7 * r.zoom), [0, 1.35 * r.zoom, 0]); r.at = r.at ? vadd(r.at, vmul(vsub(tgt, r.at), 1 - Math.pow(0.002, dt))) : tgt; cam.pos = r.at.slice(); var a = vsub(vmad(r.f, D, 2.5), cam.pos), y1 = Math.atan2(a[0], -a[2]); cam.yaw = y1 + cam.yawOff; cam.pitch = clamp(Math.atan2(a[1], Math.hypot(a[0], a[2])) + cam.pitchOff, -1.45, 1.45); return;
+    }
+    r.dist += (8.6 * c.wide * Math.sqrt(Math.max(1, 1.25 * ch / cw)) - r.dist) * (1 - Math.pow(0.3, dt));
+    var az = 0.28 + 0.22 * Math.sin(animT * 0.11) - cam.yawOff * 1.4, el = clamp(0.26 + 0.08 * Math.sin(animT * 0.17) - cam.pitchOff, -0.9, 1.4), ds = r.dist * r.zoom, V = vsub(vmul(Z, Math.cos(az)), vmul(X, Math.sin(az))); tgt = vadd(vmad(r.f, V, ds * Math.cos(el)), [0, ds * Math.sin(el), 0]);
+    r.at = r.at && vdist(r.at, tgt) < 60 ? vadd(r.at, vmul(vsub(tgt, r.at), 1 - Math.pow(0.004, dt))) : tgt; cam.pos = r.at.slice(); var q = vsub(vadd(vmad(r.f, X, 1.3 * Math.cos(az)), [0, 0.3, 0]), cam.pos); cam.yaw = Math.atan2(q[0], -q[2]); cam.pitch = clamp(Math.atan2(q[1], Math.hypot(q[0], q[2])), -1.45, 1.45);
+  }
+  function goRube() {   // P: switch the contraption on, pull the string, or set it up again from the start
+    if (!S.rube) { setRube(true); return; }
+    if (rube && rube.ready) rubeFire('pull'); else { needGen = true; if (S.mode === 'fly') setMode('glide'); }
+  }
+  function setRube(v) { kit.set('rube', v); kit.commit(); }
+  function zoomRube(k) { rube.zoom = clamp(rube.zoom * k, 0.35, 3); }
+  var rubeChip = document.createElement('button'); rubeChip.type = 'button'; rubeChip.id = 'pdrube'; rubeChip.hidden = true; viewer.appendChild(rubeChip);
+  rubeChip.addEventListener('click', function () { audioOn(); if (rube && rube.ready) rubeFire('pull'); });
+  function showRube() {
+    var on1 = !!(S.rube && rube), c = on1 && rubeCell(); rubeChip.hidden = !on1; if (!on1) return;
+    rubeChip.classList.toggle('go', rube.ready); rubeChip.disabled = !rube.ready; rubeChip.textContent = rube.ready ? '\u25BC Pull the string' : 'Step ' + rube.cur + ' \u00B7 ' + (c ? c.no ? c.name : 'Off it goes' : '');
+  }
+  var grab = null;
+  function grabStart(p) {   // take hold of the string's ring or the ball
+    if (!S.rube || !rube || !rube.ready) return false; var h = pickAt(p[0], p[1]), k = h && h.dev && h.dev.kind; if (k !== 'pull' && k !== 'push') return false;
+    grab = { k: k, x: p[0], y: p[1], m: 0 }; cv.classList.add('drag'); return true;
+  }
+  function grabMove(p) {
+    grab.m = Math.max(grab.m, Math.hypot(p[0] - grab.x, p[1] - grab.y));
+    if (grab.k === 'pull') { rube.pull = clamp((p[1] - grab.y) / 110, 0, 1); if (rube.pull > 0.75 && rube.ready) { rubeFire('pull'); grab.done = true; } } else if (grab.m > 22 && rube.ready) { rubeFire('push'); grab.done = true; }
+  }
+  function grabEnd(ok) { var g1 = grab; grab = null; cv.classList.remove('drag'); if (!rube) return; if (!g1.done && ok && g1.m < 7) rubeFire(g1.k); else rube.pullTo = 0; }
+
   function tick(t) {
     requestAnimationFrame(tick);
     var dt = Math.min(0.1, Math.max(0, (t - last) / 1000)); last = t;
     if (needGen) {
       needGen = false;
-      var t0 = performance.now(); cells.forEach(disposeCell); cells = []; particles = []; waves = []; ride = null;
+      var t0 = performance.now(); cells.forEach(disposeCell); cells = []; particles = []; waves = []; ride = null; lastBuild = performance.now();
+      if (!S.rube) { rube = null; grab = null; showRube(); }
       if (S.mode !== 'fly') cam.s = 0;
       W = S.world; H = W * 0.6;
       var start = S.endless ? (S.mode === 'fly' ? camCell() : [0, 0]) : [0, 0];
-      cells.push(makeCell(start[0], start[1])); lastBuild = performance.now();
+      if (S.rube) newRube(); else cells.push(makeCell(start[0], start[1])); lastBuild = performance.now();
       window.pipedream.stats = { ms: Math.round(performance.now() - t0), tris: cells[0].tris, chunks: cells[0].world.length, eyes: cells[0].eyes.length,
         movers: cells[0].movers.length, devices: cells[0].devs.length, pulses: cells[0].flows.length, critters: cells[0].crawlers.length };
-      if (S.mode !== 'fly') resetCam(); else keepNear();
+      if (S.rube) { if (S.mode !== 'fly') cam.yawOff = cam.pitchOff = 0; } else if (S.mode !== 'fly') resetCam(); else keepNear();
     }
-    if (S.mode === 'fly') updateFly(dt); else if (S.mode === 'explore') updateExplore(dt); else if (S.mode !== 'ride') updateGlide(dt);
+    if (S.rube) { updateRube(dt); if (S.mode === 'fly') updateFly(dt); else updateFollow(dt); }
+    else if (S.mode === 'fly') updateFly(dt); else if (S.mode === 'explore') updateExplore(dt); else if (S.mode !== 'ride') updateGlide(dt);
     manageCells();
     visCells = visibleCells();
     window.pipedream.stats.cells = cells.length; window.pipedream.stats.visible = visCells.length;
     updateEyes(dt);
-    animT += dt * S.motion; updateMachine(dt); if (S.mode === 'ride') updateRide(dt); updateWaves(dt); updateParticles(dt); updateSound(dt); updateHover();
+    animT += dt * S.motion; updateMachine(dt); if (S.mode === 'ride' && !S.rube) updateRide(dt); updateWaves(dt); updateParticles(dt); updateSound(dt); updateHover();
     drawScene(cv.width, cv.height, rec ? Math.max(1, cv.height / ch) : dpr);
     if (rec) recTick();
   }
@@ -2721,9 +3216,12 @@
 
   /* ================= input ================= */
   function typing(t) { return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); }
-  function goRide() { sayRide(); if (S.mode === 'ride') hopOn(); else setMode('ride'); }   // R: climb aboard, then hop to the next one
+  function goRide() {
+    if (S.rube) { if (S.mode === 'ride') setMode('glide'); else { setMode('ride'); say(coarse ? 'Riding behind the ball \u00b7 double-tap to step back' : 'Riding behind the ball \u00b7 R or G to step back', 4000); } return; }
+    sayRide(); if (S.mode === 'ride') hopOn(); else setMode('ride'); }   // R: climb aboard, then hop to the next one
   function sayRide() { say(coarse ? 'Riding · drag to look around · double-tap to get off' : 'Riding · drag to look around · R for the next ride · G to get off, or just fly away', 5000); }
-  function goExplore() {   // X: let the camera wander through the fractal
+  function goExplore() {
+    if (S.rube) setRube(false);   // X: let the camera wander through the fractal
     if (S.mode === 'explore') { setMode('glide'); return; }
     if (!kit.get('fractal')) { kit.set('fractal', true); kit.commit(); }
     setMode('explore'); say(coarse ? 'Exploring · drag to look around · double-tap to stop' : 'Exploring · drag to look around · X or G to stop, or just fly away', 5000);
@@ -2743,6 +3241,7 @@
     if (k === 'g') { setMode(S.mode === 'glide' ? 'fly' : 'glide'); return; }
     if (k === 'r') { goRide(); return; }
     if (k === 'x') { goExplore(); return; }
+    if (k === 'p') { goRube(); return; }
     if (k === 'm') { setSound(!kit.get('sound')); return; }
     if (k === 'enter' && pending && !(e.target && e.target.tagName === 'BUTTON')) { e.preventDefault(); applyPending(); }
   });
@@ -2769,7 +3268,7 @@
   function setHover(h, p) {
     hover = h; cv.classList.toggle('poke', !!h);
     if (!h) { tip.classList.remove('on'); return; }
-    tip.textContent = hitName(h) + ' \u2014 click to poke';
+    var hk = h.dev && h.dev.kind; tip.textContent = hk === 'pull' ? 'Pull the string' : hk === 'push' ? 'Push the ball' : hitName(h) + ' \u2014 click to poke';
     tip.style.left = Math.min(p[0] + 16, cw - tip.offsetWidth - 6) + 'px'; tip.style.top = Math.max(6, p[1] - 30) + 'px';
     tip.classList.add('on');
   }
@@ -2784,6 +3283,7 @@
   cv.addEventListener('pointerdown', function (e) {
     audioOn();
     var p = local(e); cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, p);
+    if (ptrs.size === 1 && grabStart(p)) { down = null; lastTap.t = 0; gest = null; return; }
     if (ptrs.size === 1) {
       var now = performance.now();
       down = { t: now, x: p[0], y: p[1], moved: 0 };
@@ -2793,6 +3293,7 @@
     startGesture();
   });
   cv.addEventListener('pointermove', function (e) {
+    if (grab && ptrs.has(e.pointerId)) { grabMove(local(e)); return; }
     if (!ptrs.has(e.pointerId) || !gest) return;
     var p = local(e); ptrs.set(e.pointerId, p);
     var list = Array.from(ptrs.values());
@@ -2800,6 +3301,7 @@
     else if (list.length >= 2) {
       var a = list[0], b = list[1], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       var unit = S.speed / 12 * 0.06;
+      if (S.rube && S.mode !== 'fly') { if (d > 10 && gest.d > 10) zoomRube(gest.d / d); gest.d = d; gest.m = m; return; }
       setMode('fly');
       var f = camDir(), r = [Math.cos(cam.yaw), 0, Math.sin(cam.yaw)];
       nudge(vmul(f, (d - gest.d) * unit * 1.6));                                                   // pinch: fly forward / back
@@ -2809,11 +3311,12 @@
   });
   function up(e) {
     if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId);
+    if (grab) { grabEnd(e.type === 'pointerup'); startGesture(); return; }
     if (e.type === 'pointerup' && down && !ptrs.size && down.moved < 7 && performance.now() - down.t < 400) lastTap.hit = poke(down.x, down.y);
     down = null; startGesture();
   }
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-  cv.addEventListener('wheel', function (e) { e.preventDefault(); setMode('fly'); nudge(vmul(camDir(), -e.deltaY * 0.02 * S.speed / 12)); }, { passive: false });
+  cv.addEventListener('wheel', function (e) { e.preventDefault(); if (S.rube && rube && S.mode !== 'fly') { zoomRube(Math.exp(e.deltaY * 0.001)); return; } setMode('fly'); nudge(vmul(camDir(), -e.deltaY * 0.02 * S.speed / 12)); }, { passive: false });
 
   var coarse = coarsePtr;
   hint.textContent = coarse ? 'drag to look · tap things to poke them · pinch to fly · double-tap: glide / fly'
@@ -2822,6 +3325,7 @@
 
   /* ================= confirm changes before applying ================= */
   var GEO = { seed: 1, devices: 1, eyes: 1, columns: 1, world: 1, quirky: 1, theme: 1, endless: 1, pulses: 1, critters: 1, marbles: 1, small: 1, gadgets: 1, pipe: 1, ribbed: 1, couplings: 1, cables: 1, curl: 1, hair: 1 };
+  var RGEO = { seed: 1, theme: 1, quirky: 1, world: 1 };   // the settings that rebuild the contraption
   var CKEY = 'Pipedream.confirm', pending = false, explicitUntil = 0, fieldTouch = 0;
   var applyBtn = document.createElement('button');
   applyBtn.type = 'button'; applyBtn.className = 'pd-apply'; applyBtn.textContent = 'Apply'; applyBtn.title = 'Rebuild the machine with the changed settings (Enter)'; applyBtn.hidden = true;
@@ -2897,9 +3401,9 @@
   /* ================= kit ================= */
   var kit = SnickerKit.create({
     app: 'Pipedream', version: VERSION, viewer: viewer,
-    about: 'Fly through a generative machine: turned columns, tubes with couplings, coiled cables, teapots, rubber ducks, spinning gears, bells, light bulbs, marble runs and eyes that turn to watch you. Poke something and the reaction runs down its pipes; press Ride to travel on a pulse, a creature or a marble; switch on the Fractal world and explore an endless fractal around it all. Every pipe and wire is plugged in at both ends. Every seed is a new machine. Inspired by art by Shaun Ford, who made the original pen-and-ink drawing. Record videos from Export.',
+    about: 'Fly through a generative machine: turned columns, tubes with couplings, coiled cables, teapots, rubber ducks, spinning gears, bells, light bulbs, marble runs and eyes that turn to watch you. Poke something and the reaction runs down its pipes; press Ride to travel on a pulse, a creature or a marble; switch on the Fractal world and explore an endless fractal around it all; or press Rube Goldberg, pull the string and watch an endless contraption set itself off. Every pipe and wire is plugged in at both ends. Every seed is a new machine. Inspired by art by Shaun Ford, who made the original pen-and-ink drawing. Record videos from Export.',
     credit: 'Inspired by art by Shaun Ford · Created with help from Claude AI',
-    keys: [['W A S D / arrows', 'Fly'], ['Space / C', 'Up / down'], ['Shift', 'Faster'], ['G', 'Glide / fly'], ['R', 'Ride along / next ride'], ['X', 'Explore the fractal world'], ['M', 'Sound on / off'], ['Enter', 'Apply pending changes']],
+    keys: [['W A S D / arrows', 'Fly'], ['Space / C', 'Up / down'], ['Shift', 'Faster'], ['G', 'Glide / fly'], ['R', 'Ride along / next ride'], ['X', 'Explore the fractal world'], ['P', 'Contraption: switch on / pull the string / start again'], ['M', 'Sound on / off'], ['Enter', 'Apply pending changes']],
     sections: [
       { id: 'machine', title: 'Machine', icon: 'shape', params: [
         { id: 'seed', label: 'Seed', value: 1977, min: 1, max: 99999, int: true, norand: true },
@@ -2954,6 +3458,14 @@
         { id: 'fbreathe', label: 'Breathing', value: 0.5, min: 0, max: 1, step: 0.01 },
         { id: 'fdetail', label: 'Sharpness', value: coarsePtr ? 0.5 : 0.75, min: 0.3, max: 1, step: 0.01, norand: true }
       ] },
+      { id: 'rubeSec', title: 'Rube Goldberg', icon: 'curve', params: [
+        { id: 'rube', label: 'Rube Goldberg machine', value: false, norand: true, wide: true },
+        { id: 'rubeGo', label: 'Pull the string', run: explicit(function () { if (!S.rube) setRube(true); else goRube(); }) },
+        { id: 'rubeNew', label: 'New contraption', run: explicit(function (k) { k.set('seed', 1 + Math.floor(Math.random() * 99999)); if (!k.get('rube')) k.set('rube', true); k.commit(); }) },
+        { id: 'rspeed', label: 'Speed', value: 1, min: 0.25, max: 3, step: 0.01, norand: true },
+        { id: 'rgags', label: 'Gadgets', value: 0.45, min: 0, max: 1, step: 0.01 },
+        { id: 'rscene', label: 'Onlookers', value: 1, min: 0, max: 2, step: 0.01, wide: true }
+      ] },
       { id: 'life', title: 'Life', icon: 'anim', params: [
         { id: 'poke', label: 'Poke objects', value: true, norand: true, wide: true },
         { id: 'chain', label: 'Chain reactions', value: 4, min: 0, max: 10, int: true, wide: true },
@@ -2994,10 +3506,13 @@
       { name: 'Under the sea', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'water', theme: 'sea', metals: 'brass', quirky: 0.7, critters: 30, fog: 0.5, grain: 0.1, vignette: 0.4 }); }) },
       { name: 'Toy box', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'day', theme: 'toys', metals: 'enamel', quirky: 0.75, marbles: 5, fog: 0.4, grain: 0.1, vignette: 0.2 }); }) },
       { name: 'Space station', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'space', theme: 'space', metals: 'steel', quirky: 0.7, pulses: 0.6, fog: 0.35, grain: 0.1, vignette: 0.4 }); }) },
-      { name: 'Fractal temple', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'studio', theme: 'fractal', metals: 'brass', quirky: 0.7, fractal: true, mode: 'explore', glide: 8, fshape: 'temple', fmorph: 0.5, fhue: 0.62, fglow: 0.6, fog: 0.25, grain: 0.1, vignette: 0.35 }); }) },
-      { name: 'Fractal reef', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'studio', theme: 'fractal', metals: 'bone', quirky: 0.7, fractal: true, mode: 'explore', glide: 8, fshape: 'coral', fmorph: 0.4, fhue: 0.95, fglow: 0.7, fog: 0.25, grain: 0.1, vignette: 0.35 }); }) },
-      { name: 'Fractal crystals', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'studio', theme: 'fractal', metals: 'steel', quirky: 0.7, fractal: true, mode: 'explore', glide: 8, fshape: 'crystal', fmorph: 0.3, fhue: 0.3, fglow: 0.8, fog: 0.25, grain: 0.1, vignette: 0.35 }); }) },
-      { name: 'Endless journey', run: explicit(function (k) { k.setAll({ endless: true, theme: 'mixed', mode: 'glide', glide: 8 }); }) },
+      { name: 'Fractal temple', run: explicit(function (k) { k.setAll({ rube: false, style: 'solid', light: 'studio', theme: 'fractal', metals: 'brass', quirky: 0.7, fractal: true, mode: 'explore', glide: 8, fshape: 'temple', fmorph: 0.5, fhue: 0.62, fglow: 0.6, fog: 0.25, grain: 0.1, vignette: 0.35 }); }) },
+      { name: 'Fractal reef', run: explicit(function (k) { k.setAll({ rube: false, style: 'solid', light: 'studio', theme: 'fractal', metals: 'bone', quirky: 0.7, fractal: true, mode: 'explore', glide: 8, fshape: 'coral', fmorph: 0.4, fhue: 0.95, fglow: 0.7, fog: 0.25, grain: 0.1, vignette: 0.35 }); }) },
+      { name: 'Fractal crystals', run: explicit(function (k) { k.setAll({ rube: false, style: 'solid', light: 'studio', theme: 'fractal', metals: 'steel', quirky: 0.7, fractal: true, mode: 'explore', glide: 8, fshape: 'crystal', fmorph: 0.3, fhue: 0.3, fglow: 0.8, fog: 0.25, grain: 0.1, vignette: 0.35 }); }) },
+      { name: 'Rube Goldberg workshop', run: explicit(function (k) { k.setAll({ rube: true, style: 'solid', light: 'studio', theme: 'mixed', metals: 'brass', fractal: false, fog: 0.45, grain: 0.1, vignette: 0.35 }); }) },
+      { name: 'Rube Goldberg toy room', run: explicit(function (k) { k.setAll({ rube: true, style: 'solid', light: 'day', theme: 'toys', metals: 'enamel', fractal: false, fog: 0.4, grain: 0.1, vignette: 0.2 }); }) },
+      { name: 'Rube Goldberg in ink', run: explicit(function (k) { k.setAll({ rube: true, style: 'ink', theme: 'mixed', paper: '#d9d5c9', ink: '#1c1a18', fractal: false, fog: 0.4, grain: 0.3, vignette: 0.35 }); }) },
+      { name: 'Endless journey', run: explicit(function (k) { k.setAll({ rube: false, endless: true, theme: 'mixed', mode: 'glide', glide: 8 }); }) },
       { name: 'Dense machine', run: explicit(function (k) { k.setAll({ devices: 170, small: 160, cables: 140, hair: 40, columns: 6, couplings: 0.8, gadgets: 0.7, world: 60 }); }) },
       { name: 'Sparse', run: explicit(function (k) { k.setAll({ devices: 18, small: 10, cables: 12, hair: 5, eyes: 3, columns: 1, gadgets: 0.2 }); }) }
     ],
@@ -3034,12 +3549,13 @@
     },
     onChange: function (id, v) {
       if (id === 'confirm') { localStorage.setItem(CKEY, v ? '1' : '0'); if (!v) applyPending(); return; }
+      if (id === 'rube') { cam.vel = [0, 0, 0]; cam.yawOff = cam.pitchOff = 0; if (v) setTimeout(function () { setMode('glide'); say(coarse ? 'Pull the string down, or push the ball \u00b7 drag to look round \u00b7 pinch to zoom' : 'Pull the string down, or push the ball \u00b7 drag to look round \u00b7 scroll to zoom \u00b7 R ride behind the ball', 9000); }, 0); needGen = true; showRubeBtn(); return; }
       if (id === 'mode') { cam.vel = [0, 0, 0]; ride = null; scout.dir = scout.look = scout.yaw = null; if (v !== 'fly') { cam.yawOff = cam.pitchOff = 0; } showRide(); return; }
       if (id === 'rideOn') { ride = null; return; }
       if (id === 'fractal') { if (!v) setTimeout(function () { if (!kit.get('fractal') && kit.get('mode') === 'explore') setMode('glide'); }, 0); return; }
       if (id === 'theme') setTimeout(function () { themeLight(v); }, 0);
       if (id === 'sound') { localStorage.setItem(SKEY, v ? '1' : '0'); showSound(); if (v) audioOn(); return; }
-      if (!GEO[id]) return;
+      if (!GEO[id] || (S.rube && !RGEO[id])) return;
       var now = performance.now();
       if (S.confirm && now > explicitUntil && now - fieldTouch < 3000) { pending = true; applyBtn.hidden = false; }
       else { pending = false; applyBtn.hidden = true; needGen = true; }
@@ -3071,13 +3587,21 @@
   var rideBtn = document.createElement('button'); rideBtn.type = 'button'; rideBtn.className = 'pd-sound';
   rideBtn.addEventListener('click', function () { if (S.mode === 'ride') setMode('glide'); else goRide(); });
   function showRide() { var on = kit.get('mode') === 'ride';
-    rideBtn.textContent = on ? '\uD83D\uDC1E Get off' : '\uD83D\uDC1E Ride';
+    rideBtn.innerHTML = '\uD83D\uDC1E<span> ' + (on ? 'Get off' : 'Ride') + '</span>'; rideBtn.setAttribute('aria-label', on ? 'Get off' : 'Ride');
     rideBtn.title = on ? 'Stop riding and go back to gliding (G)' : 'Ride through the machine on a pulse, a creature or a marble (R)';
   }
   showRide();
-  kit.addTop(applyBtn); kit.addTop(stopBtn); kit.addTop(rideBtn); kit.addTop(soundBtn);
+  var rubeBtn = document.createElement('button'); rubeBtn.type = 'button'; rubeBtn.className = 'pd-sound';
+  rubeBtn.addEventListener('click', function () { audioOn(); setRube(!kit.get('rube')); });
+  function showRubeBtn() { var on = kit.get('rube');
+    rubeBtn.innerHTML = '\uD83C\uDFB3<span> ' + (on ? 'Back to the machine' : 'Rube Goldberg') + '</span>';
+    rubeBtn.setAttribute('aria-label', on ? 'Back to the machine' : 'Rube Goldberg machine');
+    rubeBtn.title = on ? 'Leave the contraption and go back to the machine' : 'Pull a string and set off an endless Rube Goldberg machine (P)';
+  }
+  showRubeBtn();
+  kit.addTop(applyBtn); kit.addTop(stopBtn); kit.addTop(rubeBtn); kit.addTop(rideBtn); kit.addTop(soundBtn);
   S = kit.values;
-  window.pipedream = { kit: kit, version: VERSION, cam: cam, stats: {}, poke: function (x, y) { return poke(x, y); } };
+  window.pipedream = { kit: kit, version: VERSION, cam: cam, stats: {}, poke: function (x, y) { return poke(x, y); }, pull: function () { return goRube(); } };
   resize();
   requestAnimationFrame(tick);
 })();
