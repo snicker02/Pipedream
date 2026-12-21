@@ -22,3 +22,7 @@
   font: 600 13px system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 #pdrube[hidden] { display: none; }
 #pdrube.go { pointer-events: auto; cursor: pointer; background: #e0a030; color: #1a1408; font-size: 15px; padding: 9px 16px; }
+#pdrubeend { position: absolute; right: 12px; top: 48px; z-index: 3; padding: 7px 13px; border: 0; border-radius: 14px; background: rgba(20, 18, 16, .78); color: #f3e3bf; font: 600 13px system-ui, sans-serif; cursor: pointer; }
+#pdrubeend:hover { background: #e0a030; color: #1a1408; }
+#pdrubeend[hidden] { display: none; }
+@media (pointer: coarse) { #pdrubeend { min-height: 38px; } }

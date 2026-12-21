@@ -1801,6 +1801,8 @@
   var FS_PT = [
     'precision mediump float; uniform vec3 uSteam; uniform vec3 uSpark; uniform float uAdd; varying float vA; varying float vK;',
     'void main(){ vec2 q = gl_PointCoord * 2.0 - 1.0; float d = dot(q, q); if (d > 1.0) discard;',
+    '  if (vK > 9.5) { bool cf = vK > 19.5; float hu = (vK - (cf ? 20.0 : 10.0)) / 6.0; vec3 c = 0.55 + 0.5 * cos(6.2832 * (hu + vec3(0.0, 0.33, 0.67)));',
+    '    if (cf) { if (abs(q.y) > 0.45 || abs(q.x) > 0.8) discard; gl_FragColor = vec4(c * vA, vA); } else { float a = vA * (1.0 - d); gl_FragColor = vec4(c * a * 1.7, a * (1.0 - uAdd)); } return; }',
     '  if (vK > 1.5) { float a = vA * (smoothstep(0.45, 0.85, d) * 0.75 + 0.1 + smoothstep(0.12, 0.0, dot(q + vec2(0.35, 0.35), q + vec2(0.35, 0.35))) * 0.8); gl_FragColor = vec4(uSteam * a, a); return; }',
     '  if (vK < 0.5) { float a = vA * (1.0 - d) * (1.0 - d); gl_FragColor = vec4(uSteam * a, a); }',
     '  else { float a = vA * (1.0 - d); gl_FragColor = vec4(uSpark * a, a * (1.0 - uAdd)); } }'].join('\n');
@@ -2305,7 +2307,9 @@
   var MAXP = 2000, ptData = new Float32Array(MAXP * 6), ptBuf = gl.createBuffer();
   function spawn(kind, p, d, n) {
     for (var i = 0; i < n && particles.length < MAXP; i++) {
-      if (kind === 2) particles.push({ k: 2, p: vadd(p, vmul(randDir(), 0.2)), v: vadd(vmul(d, rnd(0.5, 1.4)), vmul(randDir(), 0.4)), t: 0, max: rnd(2.5, 5), sz: rnd(0.12, 0.42) });
+      if (kind >= 20) particles.push({ k: 20 + ri(0, 5), p: p.slice(), v: vmul(vnorm(vadd(d, vmul(randDir(), 0.55))), rnd(9, 24)), t: 0, max: rnd(3, 6), sz: rnd(0.24, 0.42) });
+      else if (kind >= 10) particles.push({ k: kind, p: p.slice(), v: vmul(randDir(), rnd(9, 13)), t: 0, max: rnd(1.1, 2), sz: rnd(0.32, 0.55) });
+      else if (kind === 2) particles.push({ k: 2, p: vadd(p, vmul(randDir(), 0.2)), v: vadd(vmul(d, rnd(0.5, 1.4)), vmul(randDir(), 0.4)), t: 0, max: rnd(2.5, 5), sz: rnd(0.12, 0.42) });
       else if (kind === 0) particles.push({ k: 0, p: vadd(p, vmul(randDir(), 0.15)), v: vadd(vmul(d, rnd(1.2, 2.6)), vmul(randDir(), 0.35)), t: 0, max: rnd(1.8, 3.4), sz: rnd(0.35, 0.6) });
       else particles.push({ k: 1, p: p.slice(), v: vmul(vnorm(vadd(d, vmul(randDir(), 0.9))), rnd(3, 9)), t: 0, max: rnd(0.35, 0.9), sz: rnd(0.1, 0.16) });
     }
@@ -2323,7 +2327,9 @@
     for (var i = particles.length - 1; i >= 0; i--) {
       var q = particles[i]; q.t += dt;
       if (q.t > q.max) { particles[i] = particles[particles.length - 1]; particles.pop(); continue; }
-      if (q.k === 2) { q.v[1] += 2.4 * dt; q.v = vmul(q.v, Math.pow(0.4, dt)); q.p[0] += Math.sin(q.t * 5 + q.max * 9) * dt * 0.5; }
+      if (q.k >= 20) { q.v[1] -= 6 * dt; q.v = vmul(q.v, Math.pow(0.16, dt)); q.p[0] += Math.sin(q.t * 4 + q.max * 9) * dt * 0.9; q.p[2] += Math.cos(q.t * 3 + q.max * 7) * dt * 0.7; }
+      else if (q.k >= 10) { q.v[1] -= 3.5 * dt; q.v = vmul(q.v, Math.pow(0.3, dt)); }
+      else if (q.k === 2) { q.v[1] += 2.4 * dt; q.v = vmul(q.v, Math.pow(0.4, dt)); q.p[0] += Math.sin(q.t * 5 + q.max * 9) * dt * 0.5; }
       else if (q.k === 0) { q.v[1] += 1.1 * dt; q.v = vmul(q.v, Math.pow(0.55, dt)); }
       else { q.v[1] -= 12 * dt; q.v = vmul(q.v, Math.pow(0.7, dt)); }
       q.p = vmad(q.p, q.v, dt);
@@ -2334,7 +2340,9 @@
     for (var i = 0; i < particles.length; i++) {
       var q = particles[i], f = q.t / q.max, o = i * 6;
       ptData[o] = q.p[0]; ptData[o + 1] = q.p[1]; ptData[o + 2] = q.p[2];
-      if (q.k === 2) { ptData[o + 3] = q.sz * (0.8 + f * 0.5); ptData[o + 4] = Math.min(1, (1 - f) * 8) * 0.7; }
+      if (q.k >= 20) { ptData[o + 3] = q.sz * (0.45 + 0.55 * Math.abs(Math.sin(q.t * 7 + q.max * 9))); ptData[o + 4] = Math.min(1, (1 - f) * 4); }
+      else if (q.k >= 10) { ptData[o + 3] = q.sz * (1 - f * 0.5); ptData[o + 4] = Math.min(1, (1 - f) * 1.6); }
+      else if (q.k === 2) { ptData[o + 3] = q.sz * (0.8 + f * 0.5); ptData[o + 4] = Math.min(1, (1 - f) * 8) * 0.7; }
       else if (q.k === 0) { ptData[o + 3] = q.sz * (1 + f * 3.5); ptData[o + 4] = 0.42 * Math.sin(Math.PI * Math.min(1, f * 1.4)) * (1 - f); }
       else { ptData[o + 3] = q.sz * (1 - f * 0.5); ptData[o + 4] = 1 - f; }
       ptData[o + 5] = q.k;
@@ -2426,6 +2434,9 @@
     beep: function (v, t) { [0, 0.16, 0.32].forEach(function (d, i) { tone('sine', i === 1 ? 1320 : 990, i === 1 ? 1320 : 990, 0.09, 0.13 * v, t + d); }); },
     chatter: function (v, t) { for (var i = 0; i < 8; i++) hiss(0.03, 2200, 4, 0.35 * v, t + i * 0.08); },
     note: function (v, t, f) { tone('sine', f, f, 0.9, 0.2 * v, t); tone('sine', f * 4, f * 4, 0.25, 0.05 * v, t); hiss(0.03, 2500, 2, 0.12 * v, t); },
+    fanfare: function (v, t) { [[523, 0], [523, 0.16], [523, 0.32], [698, 0.48], [880, 0.8], [698, 1.0], [1047, 1.2]].forEach(function (q, i) { var d = i === 6 ? 1.6 : i > 2 ? 0.3 : 0.15; [1, 1.26, 1.5].forEach(function (m) { tone('sawtooth', q[0] * m, q[0] * m, d, 0.045 * v, t + q[1]); tone('triangle', q[0] * m, q[0] * m, d, 0.06 * v, t + q[1]); }); }); },
+    clap: function (v, t) { for (var i = 0; i < 70; i++) hiss(0.03, 1100 + Math.random() * 1400, 1.5, (0.05 + Math.random() * 0.14) * v, t + Math.pow(Math.random(), 1.2) * 3.6); },
+    firework: function (v, t) { hiss(0.9, 240, 0.6, 0.45 * v, t, 'lowpass'); for (var i = 0; i < 9; i++) hiss(0.03, 4500, 2, 0.12 * v, t + 0.25 + Math.random() * 0.8); },
     knock: function (v, t, f) { f = f || 480; tone('sine', f, f * 0.8, 0.08, 0.2 * v, t); hiss(0.04, 1800, 3, 0.25 * v, t); },
     boom: function (v, t) { hiss(1.3, 160, 0.6, 0.9 * v, t, 'lowpass'); tone('sine', 110, 34, 0.7, 0.4 * v, t); hiss(0.2, 1500, 0.7, 0.25 * v, t); },
     bang: function (v, t) { hiss(0.16, 1600, 0.6, 0.6 * v, t); tone('square', 320, 80, 0.08, 0.1 * v, t); },
@@ -2991,7 +3002,8 @@
       var c = resample(catmull([[xe, ye, 1.9], [xe + 1.2, ye - 0.15, 2.7], [xe + 3, ye - 0.4, 2.9], [xe + 6.5, ye - 0.8, 2.9]], 10), 0.25); tl.roll(c, 2.5); rails(c, { tie: RED }); withSlot(WOOD, function () { box(B, [xe, ye - 0.62, 1.8], XA, YA, ZA, [0.9, 0.08, 0.75], 0); }); st.wide = 1.15; through(tl); exit(tl.pos, 0);
     },
     gadget: gadget,
-    start: startStep
+    start: startStep,
+    finale: finale
   };
   function fin(c, a) { exit(c[c.length - 1], a); }
   function exit(p, a) { st.exit = p.slice(); st.turn = a || 0; }
@@ -3073,8 +3085,51 @@
   function pullY() { return 1.25 * (rube ? rube.pull : 0); }
   function swingerStart(go) { var f = FREE.boot(0, 0); st.ev.forEach(function (e) { e.o.boot = true; }); return f; }
 
+  /* ---------- the grand finale ---------- */
+  var GLYPH = { T: [[0, 1, 1, 1], [0.5, 1, 0.5, 0]], H: [[0, 0, 0, 1], [1, 0, 1, 1], [0, 0.5, 1, 0.5]], E: [[0, 0, 0, 1], [0, 1, 1, 1], [0, 0.5, 0.8, 0.5], [0, 0, 1, 0]], N: [[0, 0, 0, 1], [0, 1, 1, 0], [1, 0, 1, 1]], D: [[0, 0, 0, 1], [0, 1, 0.6, 1], [0.6, 1, 1, 0.7], [1, 0.7, 1, 0.3], [1, 0.3, 0.6, 0], [0.6, 0, 0, 0]] };
+  function finale() {
+    var cx = 10, fy = -1.7, tl = track([0, 0, 0]).line([1.5, 0, 0], st.v0), i, k; shelf(-0.3, 1.7, 0);
+    // a round stage, a podium and a trophy for the ball to land in
+    withSlot(WOOD, function () { lathe(B, [cx, fy - 0.5, 0], YA, [{ len: 0.5, r0: 7.6, r1: 8 }], 0, 56); }); withSlot(RED, function () { lathe(B, [cx, fy, 0], YA, [{ len: 0.06, r0: 7.4, r1: 7.4 }], 0, 56); });
+    withSlot(st.trim, function () { ring([cx, fy + 0.02, 0], XA, ZA, 8, 0.14, { seg: 8 }); }); post([cx, fy - 0.5, 0]); [2.2, 4.3].forEach(function (a) { post([cx + Math.cos(a) * 5, fy - 0.5, Math.sin(a) * 5]); });
+    withSlot(PORC, function () { lathe(B, [cx, fy, 0], YA, [{ len: 0.6, r0: 2.2, r1: 2.2 }, { len: 0.6, r0: 1.5, r1: 1.5 }], 0, 36); }); var cy = fy + 1.2;
+    withSlot(YELLOW, function () { lathe(B, [cx, cy, 0], YA, [{ len: 0.25, r0: 0.85, r1: 0.7 }, { len: 0.2, r0: 0.6, r1: 0.22 }, { len: 0.7, r0: 0.18, r1: 0.18 }, { len: 0.16, r0: 0.34, r1: 0.34 }, { len: 1.5, r0: 0.3, r1: 1.15, bulge: 0.34, cap1: false }], 0, 32); ring([cx, cy + 2.8, 0], XA, ZA, 1.15, 0.08, { seg: 6 }); [-1, 1].forEach(function (s) { ring([cx + s * 1.3, cy + 2.1, 0], XA, YA, 0.45, 0.1, { seg: 6 }); }); });
+    // a drum to bounce off
+    var dr = [4, -1.0, 0]; tl.fly([dr[0], dr[1] + 0.5, 0], 0.6); var tb = tl.now; tl.fly([cx, cy + 2.75, 0], 3.4); var tc = tl.now; tl.to([cx, cy + 2.55, 0], 0.15);
+    B.slot = BLUE; mv(function (t) { var a = t - tb, q = a > 0 ? 0.4 * Math.exp(-a * 4) * Math.cos(a * 18) : 0; return scaleAt([dr[0], fy, 0], [1, 1 - q * 0.5, 1]); }, function () { lathe(B, [dr[0], fy, 0], YA, [{ len: 0.65, r0: 1.0, r1: 1.1 }], 0, 26); B.slot = PORC; lathe(B, [dr[0], fy + 0.62, 0], YA, [{ len: 0.08, r0: 1.05, r1: 1 }], 0, 26); }); on(tb, dr, 'drum', { v: 1.4 }); on(tc, [cx, cy + 2.6, 0], 'ding', { v: 1.5, k: 1, n: 30 });
+    // THE END, lit one letter at a time
+    var zs = -5, yl = 5.6, wL = 1.6, hL = 2.7, x = cx - 7.55, word = 'THE END', tL = tc + 0.45, nL = 0, SC = [523, 659, 784, 1047, 1319, 1568];
+    for (i = 0; i < word.length; i++) { if (word[i] === ' ') { x += 1.3; continue; } (function (g, x, t0, n) {
+      function strokes(r, mat) { g.forEach(function (q) { var a = [x + q[0] * wL, yl + q[1] * hL, zs], b = [x + q[2] * wL, yl + q[3] * hL, zs]; rod(a, b, r, mat); sphere(B, a, r, mat, 8, 10); sphere(B, b, r, mat, 8, 10); }); }
+      withSlot(RED, function () { strokes(0.2, 0); }); var m = mv(function (t) { m.hide = t < t0; return IDENT; }, function () { strokes(0.24, 3); });
+      on(t0, [x + 0.8, yl + 1.3, zs], 'note', { f: SC[n], v: 1.6, k: 1, n: 16 });
+    })(GLYPH[word[i]], x, tL + nL * 0.28, nL); nL++; x += wL + 0.85; }
+    withSlot(st.trim, function () { [-1, 1].forEach(function (s) { rod([cx + s * 8.5, fy, zs], [cx + s * 8.5, yl + hL + 1.1, zs], 0.2); sphere(B, [cx + s * 8.5, yl + hL + 1.3, zs], 0.4, 0, 10, 14); }); [yl - 0.7, yl + hL + 0.7].forEach(function (y) { rod([cx - 8.5, y, zs], [cx + 8.5, y, zs], 0.14); }); for (k = 0; k < 6; k++) { var px = cx - 7.55 + 0.8 + k * 2.45 + (k > 2 ? 1.3 : 0); rod([px, yl - 0.7, zs], [px, yl, zs], 0.07); rod([px, yl + hL, zs], [px, yl + hL + 0.7, zs], 0.07); } });
+    for (var h = 0; h < 2; h++) (function (h) { var m = mv(function (t) { m.hide = t < tc || (t > tc + 2.5 && Math.floor(t * 3) % 2 === h); return IDENT; }, function () { for (var j = h; j <= 20; j += 2) { sphere(B, [cx - 8 + j * 0.8, yl + hL + 0.95, zs], 0.15, 3, 6, 8); sphere(B, [cx - 8 + j * 0.8, yl - 0.95, zs], 0.15, 3, 6, 8); } }); })(h);
+    light([cx - 4, yl + 1, zs + 2.5], 13); light([cx + 4, yl + 1, zs + 2.5], 13);
+    // guests: two objects that join in, and an audience of eyes
+    var gs = shuffled(['carousel', 'jack', 'teddy', 'octopus', 'duck', 'teeth', 'nose', 'train']).slice(0, 2), tp = tL + nL * 0.28 + 0.3, dvs = [];
+    gs.forEach(function (g, j) { var c = [cx + (j ? 4.6 : -4.4), fy + 2.6, -1.9]; withSlot(st.trim, function () { rod([c[0], fy, c[2]], c, 0.2); lathe(B, [c[0], fy, c[2]], YA, [{ len: 0.2, r0: 0.7, r1: 0.5 }], 0, 18); }); B.slot = ri(0, 5); var dv = { c: c, r: DEV_R[g] * 0.75, kind: g, movers: [], id: 950 + j, wet: false }; curDev = dv; devs.push(dv); DEV[g](950 + j, c); curDev = null; dvs.push(dv); });
+    [[-6.6, 0.5], [6.6, 0.4], [-6.9, 2.2], [6.9, 2]].forEach(function (q, j) { var r = 0.55 + 0.12 * (j % 3), c = [cx + q[0], fy + 1.5 + 0.35 * j, q[1]]; withSlot(pick([PINK, LEAF, BLUE]), function () { rod([c[0], fy, c[2]], [c[0], c[1] - r * 0.8, c[2]], 0.13); }); addEye({ c: c, r: r, look: [0, 0, 1], rest: [0, 0, 1], seed: rnd(100) }); });
+    // confetti, fireworks and applause
+    on(tc + 0.4, [cx, 0, 0], null, { fn: function () { var c = rubeCell(); if (c) { c.wide = 2.25; c.party = true; } } });
+    on(tp, [cx, 4, 0], 'fanfare', { v: 1.6 }); on(tp + 1.4, [cx, 3, 0], 'clap', { v: 1.8 }); on(tp + 5, [cx, 3, 0], 'clap', { v: 1.4 }); on(tp + 9, [cx, 3, 0], 'clap', { v: 1 });
+    [-1, 1].forEach(function (s) { var g = [cx + s * 6.4, fy, 3.6]; withSlot(YELLOW, function () { lathe(B, g, vnorm([-s * 0.35, 1, -0.1]), [{ len: 1.3, r0: 0.3, r1: 0.5, cap1: false }], 0, 18); }); [0, 1.5, 4, 8].forEach(function (d) { on(tp + d, vadd(g, [0, 1.3, 0]), 'pop', { v: 1.5, k: 20, n: 160, d: [-s * 0.4, 1, -0.1] }); }); });
+    dvs.forEach(function (dv, j) { for (var q = 0; q < 7; q++) on(tp + 0.6 + j * 0.9 + q * 2.6, dv.c, null, { fn: function () { react(dv, 0.5); } }); });
+    for (i = 0; i < 26; i++) (function (t0) { var p = [cx + rnd(-13, 13), rnd(9, 17), rnd(-16, -8)], u = 0.75; for (var q = 0; q < 9; q++) on(t0 - u + u * q / 9, [p[0], fy + (p[1] - fy) * Math.sqrt(q / 9), p[2]], null, { k: 1, n: 2 }); on(t0, p, 'firework', { v: 1.6, k: 10 + ri(0, 5), n: 130 }); if (chance(0.5)) on(t0 + 0.12, p, null, { k: 10 + ri(0, 5), n: 50 }); })(tp + 0.9 + i * 0.55 + i * i * 0.022);
+    on(tp + 6, [cx, 0, 0], null, { fn: function () { if (rube) { rube.over = true; showRube(); } } });
+    withSlot(rube.pipe, function () { sphere(B, [cx, -4.6, 0], 0.85, 0, 14, 20); });
+    ball(st.inB, tl, 0); st.outB = st.inB; st.dur = 1e9; st.v = 3; st.wide = 1.25; look3(0, tl); look3(tc + 0.4, [cx, 3.3, -1.5]); exit([cx, 0, 0], 0);
+  }
+  function rubeFinish() {   // swap everything after the next bit of track for the finale
+    var r = rube; if (!r || r.ready || r.ending) return false; var c = rubeCell(); if (!c) return false;
+    var keep = RTRACK[c.kind] ? r.cur : r.cur + 1; while (r.n <= keep) addStep(); r.ending = true;
+    cells = cells.filter(function (q) { if (q.no <= keep) return true; if (vdist(q.mid, cam.pos) < 60) spawn(0, q.mid, YA, 40); disposeCell(q); return false; });
+    var a = cells[cells.length - 1].after; for (var k in a) r[k] = a[k]; addStep('finale'); play('whoosh', 0.6); showRube(); return true;
+  }
+
   /* ---------- running it ---------- */
-  var RNAME = { curve: 'Rolling along', sbend: 'S-bend', hills: 'Rolling hills', glasstube: 'Glass tube', loop: 'Loop the loop', helix: 'Spiral', dominoes: 'Dominoes', stairs: 'Musical stairs', pegs: 'Peg board', trampolines: 'Mushrooms and drums', cradle: 'Newton\u2019s cradle', seesaw: 'Seesaw', cannon: 'Cannon', wrecking: 'Wrecking ball', screw: 'Screw lift', wheel: 'Teacup wheel', train: 'Train ride', start: 'Pull the string' };
+  var RNAME = { curve: 'Rolling along', sbend: 'S-bend', hills: 'Rolling hills', glasstube: 'Glass tube', loop: 'Loop the loop', helix: 'Spiral', dominoes: 'Dominoes', stairs: 'Musical stairs', pegs: 'Peg board', trampolines: 'Mushrooms and drums', cradle: 'Newton\u2019s cradle', seesaw: 'Seesaw', cannon: 'Cannon', wrecking: 'Wrecking ball', screw: 'Screw lift', wheel: 'Teacup wheel', train: 'Train ride', finale: 'The grand finale', start: 'Pull the string' };
   var RTRACK = { curve: 3, sbend: 2, hills: 1.5, glasstube: 1.5, loop: 1.3, helix: 1.2 }, RUP = { seesaw: 1, cannon: 1, wrecking: 1, lift: 1.5, screw: 1, wheel: 1 }, RFLAT = { dominoes: 1.4, trampolines: 1, cradle: 1, train: 1 }, RDOWN = { stairs: 1.2, pegs: 1.2 };
   function choose() {
     var r = rube, y = r.p[1], w = {}, k;
@@ -3100,13 +3155,13 @@
     s.posts.forEach(function (p) { withSlot(st.trim, function () { lathe(B, vmad(p, YA, -0.2), YA, [{ len: 0.22, r0: 0.18, r1: 0.4 }], 0, 12); }); toTrunk(p, [0, -1, 0], 0.15, 1); });
     // onlookers: devices on their own pipes behind the machine, and eyes on stalks that watch the ball
     s.hang.forEach(function (q) { occ.push({ p: q[0], r: q[1] }); });
-    for (var i = 0, nd = Math.round(S.rscene * e[0] / 9 + rnd(-0.4, 0.4)); i < nd && k !== 'start'; i++) for (var t = 0; t < 8; t++) {
+    for (var i = 0, nd = Math.round(S.rscene * e[0] / 9 + rnd(-0.4, 0.4)); i < nd && k !== 'start' && k !== 'finale'; i++) for (var t = 0; t < 8; t++) {
       var th = THEMES[areas[0].t], dk = wpick(chance(S.quirky) ? th.q : th.c), dr = DEV_R[dk], low = chance(0.35), c = [rnd(0, e[0]), low ? Math.min(0, e[1]) - rnd(10, 15) : rnd(-3, 7) + e[1] * 0.5, low ? rnd(-9, 5) : -rnd(11, 19)];
       if (occ.some(function (o) { return vdist(o.p, c) < (o.r + dr) * 0.8; })) continue; occ.push({ p: c, r: dr }); B.slot = ri(0, 5); curDev = { c: c, r: dr * 0.75, kind: dk, movers: [], id: i }; devs.push(curDev); DEV[dk](i, c); curDev = null; s.hang.push([c, dr]); break;
     }
     var free1 = ports; ports = []; s.hang.forEach(function (h) { var mine = free1.filter(function (p) { return vdist(p.p, h[0]) < h[1] * 1.3; }).sort(function (a, b) { return a.d[1] - b.d[1]; }).slice(0, 3); if (!mine.length) mine = [{ p: vadd(h[0], [0, -h[1] * 0.25, 0]), d: [0, -1, 0], r: 0.2 }]; mine.forEach(function (p, j) { toTrunk(p.p, p.d, clamp(p.r * 0.8, 0.12, 0.4), j ? 6 : ri(0, 5)); }); });
     if (isT && chance(0.6)) for (i = 0; i < ri(1, 3); i++) { var ec = [e[0] * rnd(0.2, 0.9), Math.max(0, e[1]) + rnd(0.4, 2.2), e[2] * 0.5 - rnd(2.6, 4.2)], er = rnd(0.4, 0.75); withSlot(PINK, function () { toTrunk(vadd(ec, [0, -er * 0.8, 0]), [0, -1, 0], 0.13, pick([LEAF, PINK, 6])); }); addEye({ c: ec, r: er, look: [0, 0, 1], rest: [0, 0, 1], seed: rnd(100) }); }
-    if (chance(0.5) && k !== 'start') { var lp = [e[0] * 0.5, Math.max(0, e[1]) + 3.4, -2.3]; lamp(lp); toTrunk(vadd(lp, [0, -0.3, 0]), [0, -1, 0], 0.08, 1); }
+    if (chance(0.5) && k !== 'start' && k !== 'finale') { var lp = [e[0] * 0.5, Math.max(0, e[1]) + 3.4, -2.3]; lamp(lp); toTrunk(vadd(lp, [0, -0.3, 0]), [0, -1, 0], 0.08, 1); }
     // place it in the world
     var ch = Math.cos(r.h), sh = Math.sin(r.h), cell = { rube: true, i: 0, j: 0, off: r.p.slice(), fr: frameM([ch, 0, sh], YA, [-sh, 0, ch], r.p), tris: B.tris() + GB.tris(), marbles: [], swims: [], paths: [], cols: [], movers: movers, eyes: eyes, devs: devs, flows: [], crawlers: [], lights: lights, emitters: emitters, plugs: [] };
     cell.model = cell.fr; cell.world = upload(B); cell.glass = upload(GB);
@@ -3114,7 +3169,8 @@
     eyes.forEach(function (q) { q.c = toW(cell, q.c); q.rest = dirW(cell, q.rest || ZA); q.look = q.rest.slice(); }); devs.forEach(function (d) { d.c = toW(cell, d.c); }); lights.forEach(function (l) { l.p = toW(cell, l.p); }); emitters.forEach(function (m) { m.p = toW(cell, m.p); m.d = dirW(cell, m.d); });
     s.ev.sort(function (a, b) { return a.t - b.t; }); s.foc.sort(function (a, b) { return a[0] - b[0]; });
     cell.kind = k; cell.name = s.name || RNAME[k]; cell.ev = s.ev; cell.evI = 0; cell.foc = s.foc; cell.dur = s.dur; cell.wide = s.wide; cell.no = r.n; cell.t = -1; cell.mid = toW(cell, mix3([0, 0, 0], e, 0.5)); cell.rad = vlen(e) / 2 + 16; cell.heading = r.h;
-    r.p = toW(cell, e); r.h += s.turn; r.v = clamp(s.v, 2.5, 8); r.ball = s.outB; r.n++; r.lastTrack = isT; r.hist.push(k); if (r.hist.length > 7) r.hist.shift(); cells.push(cell); st = null; return cell;
+    r.p = toW(cell, e); r.h += s.turn; r.v = clamp(s.v, 2.5, 8); r.ball = s.outB; r.n++; r.lastTrack = isT; r.hist.push(k); if (r.hist.length > 7) r.hist.shift();
+    cell.after = { p: r.p.slice(), h: r.h, v: r.v, ball: r.ball, n: r.n, lastTrack: r.lastTrack, hist: r.hist.slice(), gags: r.gags.slice() }; cells.push(cell); st = null; return cell;
   }
   function newRube() {
     R = mulberry((S.seed | 0) * 7919 + 5); rube = { p: [0, 3, 0], h: 0, v: 4, n: 0, ball: pick(BALLS), trim: ri(0, 3), pipe: pick([0, 1, 2, 5]), gags: [], hist: [], lastTrack: false, cur: 0, t: 0, ready: true, pull: 0, pullTo: 0, T: 0, f: null, zoom: rube ? rube.zoom : 1, done: 0, speed: 0 };
@@ -3142,7 +3198,7 @@
     });
     var p = focusOf(c); r.speed = r.lastP ? vdist(p, r.lastP) / Math.max(dt, 1e-3) : 0; r.lastP = p; r.f = r.f ? vadd(r.f, vmul(vsub(p, r.f), 1 - Math.pow(0.012, dt))) : p;
     // keep the road ahead built and drop what is far behind; one step a frame
-    var last = cells[cells.length - 1]; if (last.no - r.cur < 7 && performance.now() - lastBuild > 120) { addStep(); lastBuild = performance.now(); }
+    var last = cells[cells.length - 1]; if (!r.ending && last.no - r.cur < 7 && performance.now() - lastBuild > 120) { addStep(); lastBuild = performance.now(); }
     if (cells[0].no < r.cur - 6) disposeCell(cells.shift());
   }
   function updateFollow(dt) {   // the camera keeps the action in view; drag to look round it, scroll or pinch to move closer
@@ -3150,12 +3206,12 @@
     if (r.yaw == null) { r.yaw = c.heading; r.dist = 8.6 * c.wide; r.dir = [Math.cos(r.yaw), 0, Math.sin(r.yaw)]; }
     r.yaw += (c.heading - r.yaw) * (1 - Math.pow(0.35, dt)); var held = performance.now() - lookHeld < 5000; if (!held) { cam.yawOff *= Math.pow(0.4, dt); cam.pitchOff *= Math.pow(0.4, dt); }
     var X = [Math.cos(r.yaw), 0, Math.sin(r.yaw)], Z = [-X[2], 0, X[0]], tgt;
-    if (S.mode === 'ride') {
+    if (S.mode === 'ride' && !c.party) {
       var v = r.pf ? vsub(r.f, r.pf) : X, l = vlen(v); r.pf = r.f.slice(); if (l > 0.02) r.dir = vnorm(vadd(r.dir, vmul(vsub(vnorm(vadd(vmul(v, 1 / l), vmul(X, 0.2))), r.dir), 1 - Math.pow(0.02, dt))));
       var D = vnorm([r.dir[0], 0, r.dir[2]]); tgt = vadd(vmad(r.f, D, -2.7 * r.zoom), [0, 1.35 * r.zoom, 0]); r.at = r.at ? vadd(r.at, vmul(vsub(tgt, r.at), 1 - Math.pow(0.002, dt))) : tgt; cam.pos = r.at.slice(); var a = vsub(vmad(r.f, D, 2.5), cam.pos), y1 = Math.atan2(a[0], -a[2]); cam.yaw = y1 + cam.yawOff; cam.pitch = clamp(Math.atan2(a[1], Math.hypot(a[0], a[2])) + cam.pitchOff, -1.45, 1.45); return;
     }
     r.dist += (8.6 * c.wide * Math.sqrt(Math.max(1, 1.25 * ch / cw)) - r.dist) * (1 - Math.pow(0.3, dt));
-    var az = 0.28 + 0.22 * Math.sin(animT * 0.11) - cam.yawOff * 1.4, el = clamp(0.26 + 0.08 * Math.sin(animT * 0.17) - cam.pitchOff, -0.9, 1.4), ds = r.dist * r.zoom, V = vsub(vmul(Z, Math.cos(az)), vmul(X, Math.sin(az))); tgt = vadd(vmad(r.f, V, ds * Math.cos(el)), [0, ds * Math.sin(el), 0]);
+    r.az = r.az == null ? 0.28 : r.az + ((c.party ? 0.02 : 0.28) - r.az) * (1 - Math.pow(0.4, dt)); var az = r.az + 0.22 * Math.sin(animT * 0.11) - cam.yawOff * 1.4, el = clamp(0.26 + 0.08 * Math.sin(animT * 0.17) - cam.pitchOff, -0.9, 1.4), ds = r.dist * r.zoom, V = vsub(vmul(Z, Math.cos(az)), vmul(X, Math.sin(az))); tgt = vadd(vmad(r.f, V, ds * Math.cos(el)), [0, ds * Math.sin(el), 0]);
     r.at = r.at && vdist(r.at, tgt) < 60 ? vadd(r.at, vmul(vsub(tgt, r.at), 1 - Math.pow(0.004, dt))) : tgt; cam.pos = r.at.slice(); var q = vsub(vadd(vmad(r.f, X, 1.3 * Math.cos(az)), [0, 0.3, 0]), cam.pos); cam.yaw = Math.atan2(q[0], -q[2]); cam.pitch = clamp(Math.atan2(q[1], Math.hypot(q[0], q[2])), -1.45, 1.45);
   }
   function goRube() {   // P: switch the contraption on, pull the string, or set it up again from the start
@@ -3165,10 +3221,12 @@
   function setRube(v) { kit.set('rube', v); kit.commit(); }
   function zoomRube(k) { rube.zoom = clamp(rube.zoom * k, 0.35, 3); }
   var rubeChip = document.createElement('button'); rubeChip.type = 'button'; rubeChip.id = 'pdrube'; rubeChip.hidden = true; viewer.appendChild(rubeChip);
-  rubeChip.addEventListener('click', function () { audioOn(); if (rube && rube.ready) rubeFire('pull'); });
+  rubeChip.addEventListener('click', function () { audioOn(); if (rube && (rube.ready || rube.over)) goRube(); });
+  var rubeEnd = document.createElement('button'); rubeEnd.type = 'button'; rubeEnd.id = 'pdrubeend'; rubeEnd.hidden = true; rubeEnd.textContent = '\uD83C\uDFC1 Finish'; rubeEnd.title = 'Send the ball to the grand finale'; viewer.appendChild(rubeEnd);
+  rubeEnd.addEventListener('click', function () { audioOn(); rubeFinish(); });
   function showRube() {
-    var on1 = !!(S.rube && rube), c = on1 && rubeCell(); rubeChip.hidden = !on1; if (!on1) return;
-    rubeChip.classList.toggle('go', rube.ready); rubeChip.disabled = !rube.ready; rubeChip.textContent = rube.ready ? '\u25BC Pull the string' : 'Step ' + rube.cur + ' \u00B7 ' + (c ? c.no ? c.name : 'Off it goes' : '');
+    var on1 = !!(S.rube && rube), c = on1 && rubeCell(); rubeChip.hidden = !on1; rubeEnd.hidden = !on1 || rube.ready || !!rube.ending; if (!on1) return;
+    rubeChip.classList.toggle('go', rube.ready || !!rube.over); rubeChip.disabled = !rube.ready && !rube.over; rubeChip.textContent = rube.over ? '\u21BB Do it again' : rube.ready ? '\u25BC Pull the string' : (c && c.kind === 'finale') ? c.name : 'Step ' + rube.cur + ' \u00B7 ' + (c ? c.no ? c.name : 'Off it goes' : '');
   }
   var grab = null;
   function grabStart(p) {   // take hold of the string's ring or the ball
@@ -3461,6 +3519,7 @@
       { id: 'rubeSec', title: 'Rube Goldberg', icon: 'curve', params: [
         { id: 'rube', label: 'Rube Goldberg machine', value: false, norand: true, wide: true },
         { id: 'rubeGo', label: 'Pull the string', run: explicit(function () { if (!S.rube) setRube(true); else goRube(); }) },
+        { id: 'rubeStop', label: 'Finish', run: explicit(function () { if (!rubeFinish()) say(rube && rube.ending ? 'The finale is on its way' : 'Pull the string first, then finish whenever you like', 4000); }) },
         { id: 'rubeNew', label: 'New contraption', run: explicit(function (k) { k.set('seed', 1 + Math.floor(Math.random() * 99999)); if (!k.get('rube')) k.set('rube', true); k.commit(); }) },
         { id: 'rspeed', label: 'Speed', value: 1, min: 0.25, max: 3, step: 0.01, norand: true },
         { id: 'rgags', label: 'Gadgets', value: 0.45, min: 0, max: 1, step: 0.01 },
