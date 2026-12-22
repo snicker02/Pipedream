@@ -1,12 +1,12 @@
 /*!
- * Pipedream v2.10.0 — fly through a generative pen-and-ink machine in 3D
+ * Pipedream v2.10.1 — fly through a generative pen-and-ink machine in 3D
  * (tubes, cables, turned parts, starbursts and eyes that watch you). WebGL1, no dependencies.
  * Inspired by art by Shaun Ford, who made the original drawing.
  * MIT License — Copyright (c) 2026 Brad Stefanov (snicker02)
  */
 (function () {
   'use strict';
-  var VERSION = '2.10.0';
+  var VERSION = '2.10.1';
 
   /* ================= random ================= */
   var R = Math.random;
@@ -33,25 +33,25 @@
   function randPerp(d) { var p = perp(d), q = vcross(d, p), a = rnd(Math.PI * 2); return vadd(vmul(p, Math.cos(a)), vmul(q, Math.sin(a))); }
 
   function perspective(fovy, asp, n, f) {
-    var t = 1 / Math.tan(fovy / 2), m = new Float32Array(16);
+    var t = 1 / Math.tan(fovy / 2), m = new Float64Array(16);
     m[0] = t / asp; m[5] = t; m[10] = (f + n) / (n - f); m[11] = -1; m[14] = 2 * f * n / (n - f);
     return m;
   }
   function lookAt(e, c, up) {
-    var z = vnorm(vsub(e, c)), x = vnorm(vcross(up, z)), y = vcross(z, x), m = new Float32Array(16);
+    var z = vnorm(vsub(e, c)), x = vnorm(vcross(up, z)), y = vcross(z, x), m = new Float64Array(16);
     m[0] = x[0]; m[4] = x[1]; m[8] = x[2]; m[12] = -vdot(x, e);
     m[1] = y[0]; m[5] = y[1]; m[9] = y[2]; m[13] = -vdot(y, e);
     m[2] = z[0]; m[6] = z[1]; m[10] = z[2]; m[14] = -vdot(z, e);
     m[15] = 1; return m;
   }
   function mmul(a, b) {
-    var o = new Float32Array(16);
+    var o = new Float64Array(16);
     for (var c = 0; c < 4; c++) for (var r = 0; r < 4; r++) {
       var s = 0; for (var k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s;
     }
     return o;
   }
-  var IDENT = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+  var IDENT = new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
   /* ================= mesh builder (16-bit index chunks for WebGL1) ================= */
   // vertex: position 3, normal 3, uv 2, material 1 (0 paper + hatching, 1 solid ink, 2 darker hatching)
@@ -1967,7 +1967,7 @@
     var a = q.pts[lo], b = q.pts[hi], f = (s - A[lo]) / ((A[hi] - A[lo]) || 1);
     return { p: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f], T: vnorm(vsub(b, a)) };
   }
-  function frameM(X, Y, Z, p) { return new Float32Array([X[0], X[1], X[2], 0, Y[0], Y[1], Y[2], 0, Z[0], Z[1], Z[2], 0, p[0], p[1], p[2], 1]); }
+  function frameM(X, Y, Z, p) { return new Float64Array([X[0], X[1], X[2], 0, Y[0], Y[1], Y[2], 0, Z[0], Z[1], Z[2], 0, p[0], p[1], p[2], 1]); }
 
 
   function hex(c) { var x = parseInt(c.slice(1), 16); return [(x >> 16 & 255) / 255, (x >> 8 & 255) / 255, (x & 255) / 255]; }
@@ -2203,7 +2203,7 @@
   var WARM = [1, 0.86, 0.55], SUN = vnorm([0.45, 0.8, 0.35]);
   function lightMode() { return S.style === 'ink' ? 'studio' : fractalOn() && S.light === 'studio' ? 'fractal' : (LIGHTMODES[S.light] ? S.light : 'studio'); }
   // the eight glowing things nearest the camera (bulbs, gauges, pulses) become point lights
-  function pickLights(LM) {
+  function pickLights(LM, o) {   // o: the point positions are measured from
     var c = [];
     visCells.forEach(function (cell) {
       cell.lights.forEach(function (l) { c.push([vdist(l.p, cam.pos) / l.r, l.p, l.r, l.c]); });
@@ -2217,13 +2217,18 @@
     for (var i = 0; i < 8; i++) {
       var q = c[i];
       if (!q) { pl[i * 4] = 1e5; pl[i * 4 + 3] = 1e-3; continue; }
-      pl.set([q[1][0], q[1][1], q[1][2], q[2]], i * 4); pc.set(vmul(q[3], LM.pl), i * 3);
+      pl.set(vsub(q[1], o || [0, 0, 0]).concat(q[2]), i * 4); pc.set(vmul(q[3], LM.pl), i * 3);
     }
     return { pl: pl, pc: pc };
   }
+  // Far from the start, positions are too big for the graphics card to tell close surfaces apart, so everything is drawn relative to a point near the camera.
+  var org = [0, 0, 0], M4 = new Float32Array(16);
+  function m4(loc, m) { M4.set(m); M4[12] = m[12] - org[0]; M4[13] = m[13] - org[1]; M4[14] = m[14] - org[2]; gl.uniformMatrix4fv(loc, false, M4); }
+  function view4(loc, m) { M4.set(m); gl.uniformMatrix4fv(loc, false, M4); }
   function drawScene(w, h, pxScale) {
+    org = cam.pos.map(function (v) { return Math.round(v / 512) * 512; });
     var fov = viewFov(w / h) * Math.PI / 180, fd = camDir();
-    var vp = mmul(perspective(fov, w / h, S.escher && S.mode !== 'fly' ? 4 : 0.05, S.escher ? 400 : W * 8), lookAt(cam.pos, vadd(cam.pos, fd), [0, 1, 0]));
+    var vp = mmul(perspective(fov, w / h, S.escher && S.mode !== 'fly' ? 4 : S.rube && S.mode !== 'fly' ? 0.15 : 0.05, S.escher ? 400 : W * 8), lookAt(vsub(cam.pos, org), vadd(vsub(cam.pos, org), fd), [0, 1, 0]));
     var paper = hex(S.paper), ink = hex(S.ink);
     var rt = vnorm(vcross(fd, [0, 1, 0])), upv = vcross(rt, fd);
     var solidOn = S.style !== 'ink', mode = lightMode(), LM = LIGHTMODES[mode];
@@ -2246,11 +2251,11 @@
     }
     if (fractalOn()) drawFractal(w, h, { fd: fd, rt: rt, up: upv, fov: fov, fogN: fogFar() * 0.35, fogF: fogFar() * 1.25, L: LIGHT, LM: LM, back: back, ink: ink, paper: paper, solid: solidOn, pl: pickLights(LM), live: w === cv.width && h === cv.height && !rec });
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
-    var fogF = fogFar(), fogN = fogF * 0.12, L8 = pickLights(LM), glow = vmul(WARM, LM.glow);
+    var fogF = fogFar(), fogN = fogF * 0.12, L8 = pickLights(LM, org), glow = vmul(WARM, LM.glow);
     function common(P, out) {
       gl.useProgram(P.p); var u = P.u;
-      gl.uniformMatrix4fv(u.uVP, false, vp); gl.uniformMatrix4fv(u.uModel, false, IDENT);
-      gl.uniform3fv(u.uCam, cam.pos); gl.uniform1f(u.uOut, out);
+      view4(u.uVP, vp); m4(u.uModel, IDENT);
+      gl.uniform3fv(u.uCam, vsub(cam.pos, org)); gl.uniform1f(u.uOut, out);
       if (u.uPaper) gl.uniform3fv(u.uPaper, paper);
       gl.uniform3fv(u.uInk, ink);
       if (u.uL) gl.uniform3fv(u.uL, LIGHT);
@@ -2272,21 +2277,21 @@
       if (u['uMatA[0]']) gl.uniform4fv(u['uMatA[0]'], matA);
       if (u['uMatB[0]']) gl.uniform4fv(u['uMatB[0]'], matB);
     }
-    function eyeModel(e) { return new Float32Array([e.r, 0, 0, 0, 0, e.r, 0, 0, 0, 0, e.r, 0, e.c[0], e.c[1], e.c[2], 1]); }
+    function eyeModel(e) { return new Float64Array([e.r, 0, 0, 0, 0, e.r, 0, 0, 0, 0, e.r, 0, e.c[0], e.c[1], e.c[2], 1]); }
     function draw(c) { bindMesh(c); gl.drawElements(gl.TRIANGLES, c.n, gl.UNSIGNED_SHORT, 0); }
     function drawWorld(P) {
       var um = P.u.uModel;
       visCells.forEach(function (cell) {
-        gl.uniformMatrix4fv(um, false, cell.model); cell.world.forEach(draw);
-        cell.movers.forEach(function (m) { if (!m.mesh || m.hide) return; gl.uniformMatrix4fv(um, false, m.mat || IDENT); m.mesh.forEach(draw); });
-        cell.crawlers.forEach(function (c) { if (!c.mat) return; gl.uniformMatrix4fv(um, false, c.mat); CRIT[c.kind].forEach(draw); });
-        cell.swims.forEach(function (c) { if (!c.mat || vdist(c.pos, cam.pos) > fogF) return; gl.uniformMatrix4fv(um, false, c.mat); CRIT[c.mesh].forEach(draw); });
+        m4(um, cell.model); cell.world.forEach(draw);
+        cell.movers.forEach(function (m) { if (!m.mesh || m.hide) return; m4(um, m.mat || IDENT); m.mesh.forEach(draw); });
+        cell.crawlers.forEach(function (c) { if (!c.mat) return; m4(um, c.mat); CRIT[c.kind].forEach(draw); });
+        cell.swims.forEach(function (c) { if (!c.mat || vdist(c.pos, cam.pos) > fogF) return; m4(um, c.mat); CRIT[c.mesh].forEach(draw); });
       });
       MARBLES.forEach(function (sl) {
         var bound = false;
         visCells.forEach(function (cell) { cell.marbles.forEach(function (m) { (m.ps || []).forEach(function (q, k) {
           if (m.col[k] !== sl || vdist(q.p, cam.pos) > fogF) return; if (!bound) { bindMesh(marbleMesh[sl]); bound = true; }
-          gl.uniformMatrix4fv(um, false, frameM([m.r, 0, 0], [0, m.r, 0], [0, 0, m.r], q.p)); gl.drawElements(gl.TRIANGLES, marbleMesh[sl].n, gl.UNSIGNED_SHORT, 0);
+          m4(um, frameM([m.r, 0, 0], [0, m.r, 0], [0, 0, m.r], q.p)); gl.drawElements(gl.TRIANGLES, marbleMesh[sl].n, gl.UNSIGNED_SHORT, 0);
         }); }); });
       });
       bindMesh(blobMesh);
@@ -2296,7 +2301,7 @@
           var r = f.path.r;
           (f.ps || []).forEach(function (q) {
             var N = perp(q.T), Bn = vcross(q.T, N), a = r * 2.4, b = r * f.big;
-            gl.uniformMatrix4fv(um, false, frameM(vmul(q.T, a), vmul(N, b), vmul(Bn, b), q.p));
+            m4(um, frameM(vmul(q.T, a), vmul(N, b), vmul(Bn, b), q.p));
             gl.drawElements(gl.TRIANGLES, blobMesh.n, gl.UNSIGNED_SHORT, 0);
           });
         });
@@ -2304,10 +2309,10 @@
       waves.forEach(function (c) {   // chain reactions racing along the pipes
         if (P.u.uGlow) gl.uniform3fv(P.u.uGlow, [2.2, 1.7, 0.7]);
         var q = c.q, N = perp(q.T), Bn = vcross(q.T, N), a = Math.max(1.1, c.path.r * 3.4), b = Math.max(0.3, c.path.r * (c.path.cable ? 3 : 1.6));
-        gl.uniformMatrix4fv(um, false, frameM(vmul(q.T, a), vmul(N, b), vmul(Bn, b), q.p)); gl.drawElements(gl.TRIANGLES, blobMesh.n, gl.UNSIGNED_SHORT, 0);
+        m4(um, frameM(vmul(q.T, a), vmul(N, b), vmul(Bn, b), q.p)); gl.drawElements(gl.TRIANGLES, blobMesh.n, gl.UNSIGNED_SHORT, 0);
       });
       if (P.u.uGlow) gl.uniform3fv(P.u.uGlow, glow);
-      gl.uniformMatrix4fv(um, false, IDENT);
+      m4(um, IDENT);
     }
     common(PF, 0); drawWorld(PF);
     var allEyes = []; visCells.forEach(function (c) { allEyes = allEyes.concat(c.eyes); });
@@ -2315,7 +2320,7 @@
       common(PE, 0); gl.uniform3fv(PE.u.uIris, hex(S.iris)); gl.uniform3fv(PE.u.uVein, hex(S.veins));
       bindMesh(eyeMesh);
       allEyes.forEach(function (e) {
-        gl.uniformMatrix4fv(PE.u.uModel, false, eyeModel(e)); gl.uniform3fv(PE.u.uLook, e.look); gl.uniform1f(PE.u.uR, e.r); gl.uniform1f(PE.u.uSeed, e.seed);
+        m4(PE.u.uModel, eyeModel(e)); gl.uniform3fv(PE.u.uLook, e.look); gl.uniform1f(PE.u.uR, e.r); gl.uniform1f(PE.u.uSeed, e.seed);
         gl.uniform1f(PE.u.uBlink, e.lid || 0);
         gl.drawElements(gl.TRIANGLES, eyeMesh.n, gl.UNSIGNED_SHORT, 0);
       });
@@ -2323,11 +2328,11 @@
     if (S.outline > 0 && S.style !== 'solid') {   // ink outlines: the inverted hull, pushed out by a fixed number of pixels
       common(PL, S.outline * pxScale * 2 * Math.tan(fov / 2) / h); drawWorld(PL);
       bindMesh(eyeMesh);
-      allEyes.forEach(function (e) { gl.uniformMatrix4fv(PL.u.uModel, false, eyeModel(e)); gl.drawElements(gl.TRIANGLES, eyeMesh.n, gl.UNSIGNED_SHORT, 0); });
+      allEyes.forEach(function (e) { m4(PL.u.uModel, eyeModel(e)); gl.drawElements(gl.TRIANGLES, eyeMesh.n, gl.UNSIGNED_SHORT, 0); });
     }
     if (visCells.some(function (c) { return c.glass.length; })) {   // clear tubes last, over what is inside them
       common(PF, 0); gl.uniform1f(PF.u.uGlass, 1); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-      visCells.forEach(function (c) { gl.uniformMatrix4fv(PF.u.uModel, false, c.model); c.glass.forEach(draw); });
+      visCells.forEach(function (c) { m4(PF.u.uModel, c.model); c.glass.forEach(draw); });
       gl.depthMask(true); gl.disable(gl.BLEND);
     }
     drawParticles(vp, h, fov, fogF, solidOn, mode, ink);
@@ -2377,7 +2382,7 @@
     if (!particles.length) return;
     for (var i = 0; i < particles.length; i++) {
       var q = particles[i], f = q.t / q.max, o = i * 6;
-      ptData[o] = q.p[0]; ptData[o + 1] = q.p[1]; ptData[o + 2] = q.p[2];
+      ptData[o] = q.p[0] - org[0]; ptData[o + 1] = q.p[1] - org[1]; ptData[o + 2] = q.p[2] - org[2];
       if (q.k >= 20) { ptData[o + 3] = q.sz * (0.45 + 0.55 * Math.abs(Math.sin(q.t * 7 + q.max * 9))); ptData[o + 4] = Math.min(1, (1 - f) * 4); }
       else if (q.k >= 10) { ptData[o + 3] = q.sz * (1 - f * 0.5); ptData[o + 4] = Math.min(1, (1 - f) * 1.6); }
       else if (q.k === 2) { ptData[o + 3] = q.sz * (0.8 + f * 0.5); ptData[o + 4] = Math.min(1, (1 - f) * 8) * 0.7; }
@@ -2386,7 +2391,7 @@
       ptData[o + 5] = q.k;
     }
     gl.useProgram(PT.p); var u = PT.u;
-    gl.uniformMatrix4fv(u.uVP, false, vp); gl.uniform1f(u.uPx, h / (2 * Math.tan(fov / 2))); gl.uniform3fv(u.uCam, cam.pos); gl.uniform1f(u.uFogF, fogF);
+    view4(u.uVP, vp); gl.uniform1f(u.uPx, h / (2 * Math.tan(fov / 2))); gl.uniform3fv(u.uCam, vsub(cam.pos, org)); gl.uniform1f(u.uFogF, fogF);
     gl.uniform3fv(u.uSteam, !solidOn ? ink : mode === 'night' ? [0.45, 0.5, 0.62] : [0.92, 0.92, 0.9]);
     gl.uniform3fv(u.uSpark, solidOn ? [1, 0.68, 0.28] : ink); gl.uniform1f(u.uAdd, solidOn ? 1 : 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, ptBuf); gl.bufferData(gl.ARRAY_BUFFER, ptData.subarray(0, particles.length * 6), gl.DYNAMIC_DRAW);
@@ -2404,9 +2409,9 @@
     var r = hover.eye ? hover.eye.r * 1.6 : hover.crawler ? 1.6 : hover.dev.r * 1.25;
     var pulse = 0.5 + 0.5 * Math.sin(performance.now() / 180);
     gl.useProgram(PT.p); var u = PT.u;
-    gl.uniformMatrix4fv(u.uVP, false, vp); gl.uniform1f(u.uPx, h / (2 * Math.tan(fov / 2))); gl.uniform3fv(u.uCam, cam.pos); gl.uniform1f(u.uFogF, 1e6);
+    view4(u.uVP, vp); gl.uniform1f(u.uPx, h / (2 * Math.tan(fov / 2))); gl.uniform3fv(u.uCam, vsub(cam.pos, org)); gl.uniform1f(u.uFogF, 1e6);
     gl.uniform3fv(u.uSteam, solidOn ? [1, 0.82, 0.4] : ink);
-    gl.bindBuffer(gl.ARRAY_BUFFER, haloBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([c[0], c[1], c[2], r * 2.6, (solidOn ? 0.35 : 0.22) + 0.15 * pulse, 0]), gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, haloBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([c[0] - org[0], c[1] - org[1], c[2] - org[2], r * 2.6, (solidOn ? 0.35 : 0.22) + 0.15 * pulse, 0]), gl.DYNAMIC_DRAW);
     for (var a = 2; a < 4; a++) gl.disableVertexAttribArray(a);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
     gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
@@ -2603,7 +2608,7 @@
   var needGen = true, last = performance.now(), animT = 0;
   // rotation about an axis through c (Rodrigues), as a column-major matrix
   function rotAbout(c, ax, a) {
-    var x = ax[0], y = ax[1], z = ax[2], co = Math.cos(a), s = Math.sin(a), t = 1 - co, m = new Float32Array(16);
+    var x = ax[0], y = ax[1], z = ax[2], co = Math.cos(a), s = Math.sin(a), t = 1 - co, m = new Float64Array(16);
     m[0] = t * x * x + co; m[1] = t * x * y + s * z; m[2] = t * x * z - s * y;
     m[4] = t * x * y - s * z; m[5] = t * y * y + co; m[6] = t * y * z + s * x;
     m[8] = t * x * z + s * y; m[9] = t * y * z - s * x; m[10] = t * z * z + co;
@@ -2612,7 +2617,7 @@
     m[14] = c[2] - (m[2] * c[0] + m[6] * c[1] + m[10] * c[2]); m[15] = 1;
     return m;
   }
-  function shift(v) { var m = new Float32Array(IDENT); m[12] = v[0]; m[13] = v[1]; m[14] = v[2]; return m; }
+  function shift(v) { var m = new Float64Array(IDENT); m[12] = v[0]; m[13] = v[1]; m[14] = v[2]; return m; }
   function moverMatrix(m) {
     var t = m.t, boost = 1 + 1.5 * m.boost, mv = null, f;
     switch (m.type) {
@@ -2624,8 +2629,8 @@
       case 'pop': f = (t * m.freq + m.ph) % 1; mv = vmul(m.axis, f < 0.25 ? m.amp * Math.sin(Math.PI * f / 0.25) : 0); break;
       case 'drip': f = (t * m.freq + m.ph) % 1; return shift(vmul(m.axis, m.dist * f * f));
     }
-    if (!mv) return new Float32Array(IDENT);
-    var r = m.spinA && m.c ? rotAbout(m.c, m.axis, m.spinA) : new Float32Array(IDENT);
+    if (!mv) return new Float64Array(IDENT);
+    var r = m.spinA && m.c ? rotAbout(m.c, m.axis, m.spinA) : new Float64Array(IDENT);
     r[12] += mv[0]; r[13] += mv[1]; r[14] += mv[2]; return r;
   }
   function updateMachine(dt) {
@@ -2826,7 +2831,7 @@
       m.hide = t < (from == null ? -1e9 : from) || t >= (to == null ? 1e9 : to); if (m.hide) { prev = null; return IDENT; }
       var p = tl.at(t);
       if (prev) { var d = vsub(p, prev), l = vlen(d); if (l > 1e-4 && l < 2) { var ax = vcross(YA, d); if (vlen(ax) > 1e-5) rot = mmul(rotAbout([0, 0, 0], vnorm(ax), Math.hypot(d[0], d[2]) / 0.5), rot); } }
-      prev = p; var q = new Float32Array(rot); q[12] = p[0]; q[13] = p[1]; q[14] = p[2]; return q;
+      prev = p; var q = new Float64Array(rot); q[12] = p[0]; q[13] = p[1]; q[14] = p[2]; return q;
     }, function () { ballMesh(kind); });
     return m;
   }
@@ -3193,7 +3198,7 @@
       B.slot = RED; mv(function (s) { return shift([ext(s), 0, 0]); }, function () { var q = [x0 + 2.1, 0.05, 0]; ellipsoid(B, q, XA, YA, ZA, [0.52, 0.46, 0.44], 0, 14, 18); ellipsoid(B, vadd(q, [-0.05, 0.32, 0.22]), XA, YA, ZA, [0.32, 0.18, 0.17], 0, 10, 12); B.slot = PORC; lathe(B, vadd(q, [-0.72, 0, 0]), XA, [{ len: 0.36, r0: 0.36, r1: 0.34 }], 0, 16); });
       on(go, [x, 0, 0], 'punch', { k: 1, n: 10 }); return { go: go, v: 6.5, at: [x0 - 0.4, 0.7, 0], from: x0 - 1.1 };
     },
-    teacup: function (x, t) { B.slot = pick([PORC, PINK, YELLOW]); var pv = [x + 0.55, 0.9, 0]; mv(function (s) { return rotAbout(pv, ZA, -1.75 * sm((s - t) / 0.35) + 1.75 * sm((s - t - 1.8) / 0.8)); }, function () { lathe(B, [x, 0.55, 0], YA, [{ len: 0.75, r0: 0.4, r1: 0.78, bulge: 0.12, cap1: false }], 0, 22); ring([x, 1.3, 0], XA, ZA, 0.78, 0.05, { seg: 6 }); ring([x - 0.85, 0.95, 0], XA, YA, 0.24, 0.06, { seg: 5 }); }); withSlot(0, function () { [-1, 1].forEach(function (s) { rod([x + 0.55, -0.5, s * 0.86], [x + 0.55, 0.9, s * 0.86], 0.08); }); rod([x + 0.55, 0.9, -0.86], [x + 0.55, 0.9, 0.86], 0.07); }); on(t + 0.1, [x, 1, 0], 'clink'); return { go: t + 0.18, v: 3, cup: true, at: [x + 0.55, 0.9, -0.86] }; },
+    teacup: function (x, t) { B.slot = pick([PORC, PINK, YELLOW]); var pv = [x + 0.55, 0.9, 0]; mv(function (s) { return rotAbout(pv, ZA, -1.75 * sm((s - t) / 0.45) + 1.75 * sm((s - t - 1.8) / 0.8)); }, function () { lathe(B, [x, 0.55, 0], YA, [{ len: 0.75, r0: 0.4, r1: 0.78, bulge: 0.12, cap1: false }], 0, 22); ring([x, 1.3, 0], XA, ZA, 0.78, 0.05, { seg: 6 }); ring([x - 0.85, 0.95, 0], XA, YA, 0.24, 0.06, { seg: 5 }); }); withSlot(0, function () { [-1, 1].forEach(function (s) { rod([x + 0.55, -0.5, s * 0.86], [x + 0.55, 0.9, s * 0.86], 0.08); }); rod([x + 0.55, 0.9, -0.86], [x + 0.55, 0.9, 0.86], 0.07); }); on(t + 0.1, [x, 1, 0], 'clink'); return { go: t, v: 3, cup: function (u) { var g = 1.75 * sm(u / 0.45), q = 0.15 + 1.25 * Math.pow(clamp((u - 0.17) / 0.31, 0, 1), 2), c = Math.cos(g), k = Math.sin(g); return [pv[0] - 0.55 * c + q * k, pv[1] + 0.55 * k + q * c, 0]; }, at: [x + 0.55, 0.9, -0.86] }; },
     fan: function (x, t) { var c = [x - 1.75, 0.35, 0], go = t + 0.45; withSlot(3, function () { [0, 0.4].forEach(function (d) { ring(vmad(c, XA, 0.05 + d), YA, ZA, 0.95, 0.06, { seg: 6 }); }); for (var k = 0; k < 8; k++) { var d = around(YA, ZA, k * Math.PI / 4); tube(B, [vadd(vmad(c, XA, 0.05), vmul(d, 0.95)), vadd(vmad(c, XA, 0.45), vmul(d, 0.95)), vadd(vmad(c, XA, 0.52), vmul(d, 0.15))], function () { return 0.025; }, { seg: 4 }); } }); withSlot(BLUE, function () { lathe(B, vmad(c, XA, -0.45), XA, [{ len: 0.5, r0: 0.25, r1: 0.32 }], 0, 16); rod(vadd(c, [-0.2, 0, 0]), [c[0] - 0.2, -0.5, 0], 0.13); }); B.slot = YELLOW; mv(function (s) { var a = s - t; return rotAbout(c, XA, a > 0 ? 26 * (a < 0.4 ? a * a / 0.8 : a < 2.5 ? a - 0.2 : 2.3 + 0.7 * (1 - Math.exp(-(a - 2.5) / 0.7))) : 0); }, function () { for (var k = 0; k < 4; k++) { var d = around(YA, ZA, k * Math.PI / 2), e = vcross(XA, d); ellipsoid(B, vadd(vmad(c, XA, 0.22), vmul(d, 0.48)), d, vnorm(vadd(e, vmul(XA, 0.6))), vcross(d, vnorm(vadd(e, vmul(XA, 0.6)))), [0.4, 0.2, 0.04], 0, 8, 12); } B.slot = RED; sphere(B, vmad(c, XA, 0.25), 0.15, 0, 8, 12); }); on(t, c, 'whir', { v: 1.3 }); for (var k = 0; k < 8; k++) on(t + 0.2 + k * 0.1, vmad(c, XA, 0.6), null, { k: 0, n: 3, d: XA }); return { go: go, v: 4.2, at: vadd(c, [-0.2, 0.3, 0]) }; },
     springer: function (x, t) { var hit = t + 0.55; function d(s) { var a = s - t; return a < 0 ? 0 : a < 0.45 ? -0.75 * sm(a / 0.45) : a < 0.55 ? -0.75 + 0.85 * (a - 0.45) / 0.1 : 0.1 * Math.exp(-(a - 0.55) * 6) * Math.cos((a - 0.55) * 30); } var x0 = x - 2.6; withSlot(RED, function () { box(B, [x0, 0.05, 0], XA, YA, ZA, [0.12, 0.6, 0.6], 0); }); B.slot = 0; mv(function (s) { return shift([d(s), 0, 0]); }, function () { rod([x0 - 1.0, 0, 0], [x - 0.75, 0, 0], 0.09); lathe(B, [x - 0.8, 0, 0], XA, [{ len: 0.25, r0: 0.38, r1: 0.42 }], 0, 18); B.slot = YELLOW; sphere(B, [x0 - 1.1, 0, 0], 0.27, 0, 10, 14); }); B.slot = 3; mv(function (s) { return frameM([1.68 + d(s), 0, 0], YA, ZA, [x0 + 0.12, 0, 0]); }, function () { var c = []; for (var i = 0; i <= 100; i++) c.push([i / 100, 0.27 * Math.cos(i / 100 * 16 * Math.PI), 0.27 * Math.sin(i / 100 * 16 * Math.PI)]); tube(B, c, function () { return 0.04; }, { seg: 5 }); }); on(t, [x0, 0, 0], 'squeak', { v: 0.6 }); on(hit, [x, 0, 0], 'boing', { v: 1.3, k: 1, n: 10 }); return { go: hit, v: 6.2, at: [x0, 0.65, 0] }; }
   };
@@ -3222,7 +3227,7 @@
       from = vadd(c, [r * 0.14, r * 0.05, r * 0.05]); t = ta + 0.95;
     }
     var fk = pick(Object.keys(FREE)), x = gx + 2.4, aim = { gate: [0.62, 2.7, -0.86], boot: [-1.45, 3.05, -0.9], mallet: [-1.45, 3.05, -0.9], glove: [-4.6, 0.7, 0], fan: [-1.95, 0.65, 0], springer: [-2.6, 0.65, 0], teacup: [0.55, 0.9, -0.86] }[fk];
-    var tb = link(from, vadd([x, 0, 0], aim), t), f = FREE[fk](x, tb), tl = track([x, f.cup ? 1.05 : 0, 0]).wait(f.go); if (f.cup) tl.fly([x + 1.7, 0, 0], 0.12); var x1 = x + 5; tl.line([x1, 0, 0], f.v); if (f.cup) on(f.go + 0.35, [x + 1.7, 0, 0], 'tock');
+    var tb = link(from, vadd([x, 0, 0], aim), t), f = FREE[fk](x, tb), tl = track([x, f.cup ? 1.05 : 0, 0]).wait(f.go); if (f.cup) { tl.add(0.48, function (u) { return f.cup(u * 0.48); }).fly([x + 2.7, 0, 0], 0.02); on(tl.now, tl.pos, 'tock'); } var x1 = x + 5; tl.line([x1, 0, 0], f.v);
     shelf(fk === 'glove' ? x - 5.2 : fk === 'springer' ? x - 3 : fk === 'fan' ? x - 2.4 : x - 1.9, x1, 0); look3(tb, [x, 0.3, 0]); look3(f.go, tl);
     var nb = newBall(); ball(st.inB, tin, 0); ball(nb, tl, null, tl.now); st.outB = nb; st.dur = tl.now; st.v = tl.v; st.wide = 1.1; exit(tl.pos, 0);
     st.name = kinds.map(function (k) { return NAMES[k] || k; }).join(' + '); st.name = { button: 'Button', lever: 'Lever', bell: 'Bell', trap: 'Mousetrap', drum: 'Drum', cushion: 'Whoopee cushion', toggle: 'Light switch', jackpot: 'Slot machine' }[tk] + ' \u2192 ' + st.name.toLowerCase() + ' \u2192 ' + { gate: 'gate', boot: 'boot', mallet: 'mallet', glove: 'boxing glove', fan: 'fan', springer: 'spring plunger', teacup: 'teacup' }[fk];
