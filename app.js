@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  var VERSION = '2.11.0';
+  var VERSION = '2.12.0';
 
   /* ================= random ================= */
   var R = Math.random;
@@ -3824,6 +3824,7 @@
   function tick(t) {
     requestAnimationFrame(tick);
     var dt = Math.min(0.1, Math.max(0, (t - last) / 1000)); last = t;
+    if (!needGen && !rec && pic.open()) return;   // the world waits while you look through the pictures
     if (needGen) {
       needGen = false;
       var t0 = performance.now(); cells.forEach(disposeCell); cells = []; particles = []; waves = []; ride = null; lastBuild = performance.now();
@@ -3835,7 +3836,7 @@
       if (S.escher) newEsch(); else if (S.rube) newRube(); else cells.push(makeCell(start[0], start[1])); lastBuild = performance.now();
       window.pipedream.stats = { ms: Math.round(performance.now() - t0), tris: cells[0].tris, chunks: cells[0].world.length, eyes: cells[0].eyes.length,
         movers: cells[0].movers.length, devices: cells[0].devs.length, pulses: cells[0].flows.length, critters: cells[0].crawlers.length };
-      if (S.rube || S.escher) { if (S.mode !== 'fly') cam.yawOff = cam.pitchOff = 0; } else if (S.mode !== 'fly') resetCam(); else keepNear();
+      if (S.rube || S.escher) { if (S.mode !== 'fly') cam.yawOff = cam.pitchOff = 0; } else if (S.mode !== 'fly') { resetCam(); if (pic.at) { cam.s = pic.at; updateGlide(0); } } else keepNear(); pic.at = 0;
     }
     if (S.escher) { updateEsch(dt); if (S.mode === 'fly') updateFly(dt); else eschCam(dt); }
     else if (S.rube) { updateRube(dt); if (S.mode === 'fly') updateFly(dt); else updateFollow(dt); }
@@ -3873,7 +3874,7 @@
   function setMode(m) { if (S.mode === m) return; explicitUntil = performance.now() + 400; kit.set('mode', m); kit.commit(); }
   var MOVE = { w: 1, a: 1, s: 1, d: 1, arrowup: 1, arrowdown: 1, arrowleft: 1, arrowright: 1, ' ': 1, c: 1, pageup: 1, pagedown: 1 };
   document.addEventListener('keydown', function (e) {
-    if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey || pic.open()) return;
     var k = e.key.toLowerCase(); audioOn();
     if (k === 'shift') { keys.shift = true; return; }
     if (MOVE[k]) {
@@ -4043,9 +4044,162 @@
   }
   document.addEventListener('keydown', function (e) { if (rec && e.key === 'Escape') { e.preventDefault(); stopRec(); } }, true);
 
+  function still(w, h) {   // the view as it is now, drawn at any size
+    var tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    var rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+    var fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+    drawScene(w, h, Math.max(1, h / ch));
+    var px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteRenderbuffer(rb); gl.deleteTexture(tex);
+    var c = document.createElement('canvas'); c.width = w; c.height = h;
+    var x = c.getContext('2d'), img = x.createImageData(w, h), row = w * 4;
+    for (var y = 0; y < h; y++) img.data.set(px.subarray((h - 1 - y) * row, (h - y) * row), y * row);
+    x.putImageData(img, 0, 0);
+    return c;
+  }
+
+  /* ================= the controls on the picture (ui/simple.js) =================
+     Simple and My setup show them; the kit's setups decide which. */
+  var PM = [{ value: 'brass', label: 'Brass & copper' }, { value: 'steel', label: 'Steel & chrome' }, { value: 'enamel', label: 'Painted enamel' }, { value: 'bone', label: 'Ivory & bone' }, { value: 'gold', label: 'Gold & jewels' }, { value: 'black', label: 'Black & gold' }, { value: 'rose', label: 'Rose gold & marble' }, { value: 'verdigris', label: 'Weathered copper' }, { value: 'rust', label: 'Rusty iron' }, { value: 'wood', label: 'Carved wood' }, { value: 'marble', label: 'Marble & bronze' }, { value: 'stone', label: 'Granite & slate' }, { value: 'china', label: 'Blue & white china' }, { value: 'glass', label: 'Coloured glass' }, { value: 'candy', label: 'Candy stripes' }, { value: 'pastel', label: 'Pastel plastic' }, { value: 'rainbow', label: 'Rainbow metal' }, { value: 'neon', label: 'Neon' }];
+  var UI = window.SimpleUI, MATS = {}, LOOK = ['style', 'metals', 'light', 'backdrop', 'paper', 'ink', 'iris', 'veins', 'shine', 'bright', 'outline', 'fog', 'grain', 'vignette'];
+  // your own preferences: a world doesn't change these
+  var MINE = ['confirm', 'sound', 'volume', 'poke', 'chain', 'fdetail', 'vlen', 'vfps', 'rideOn', 'speed', 'fov', 'follow', 'rspeed', 'espeed', 'etour', 'escale', 'ewalk'];
+  var FRESH = null;   // every setting as the app starts, filled in once the kit is there
+  function lookOf(v) { var o = {}; LOOK.forEach(function (k) { o[k] = v[k]; }); return o; }
+  function any(a) { return a[Math.floor(Math.random() * a.length)]; }
+  function span(a, b) { return a + (b - a) * Math.random(); }
+  var DARKS = ['#24211e', '#1c2026', '#2a2320', '#1d1018', '#18211d', '#1a1626', '#101317', '#2b2520'];
+  var PAPERS = [['#d9d5c9', '#1c1a18', '#4e6b3c', '#a5332b'], ['#d8c49a', '#3b2414', '#6b4a1f', '#8e2f1c'], ['#1f3f6e', '#e9f0f7', '#9fd3ff', '#ffb3a8'], ['#f6f4ef', '#111111', '#3a6e8f', '#c0392b'], ['#16181c', '#f0e6d0', '#e0a030', '#ff7a6b'], ['#dfe6d8', '#1f3a2c', '#8a5a1f', '#a5332b'], ['#f0d9d0', '#4a1f35', '#2f6b6b', '#a5332b']];
+  // another set of materials and light for the same machine; bag: the materials still unused
+  function newLook(bag, theme) {
+    var o = lookOf(FRESH), u = Math.random(); o.style = u < 0.72 ? 'solid' : u < 0.86 ? 'mixed' : 'ink';
+    if (!bag.length) bag.push.apply(bag, Object.keys(MATS).filter(function (k) { return k !== S.metals; }).sort(function () { return Math.random() - 0.5; }));
+    o.metals = bag.pop(); o.light = any(['studio', 'studio', 'night', 'day', 'day']); if (Math.random() < 0.7) o.light = { sea: 'water', space: 'space' }[theme || S.theme] || o.light;
+    o.backdrop = any(DARKS); o.shine = span(0.7, 1.4); o.bright = span(0.95, 1.2); o.outline = o.style === 'ink' ? span(1.2, 2) : 1.4; o.fog = span(0.35, 0.55); o.grain = o.style === 'ink' ? span(0.15, 0.6) : 0.1; o.vignette = span(0.15, 0.5);
+    if (o.style === 'ink') { var p = any(PAPERS); o.paper = p[0]; o.ink = p[1]; o.iris = p[2]; o.veins = p[3]; }
+    return o;
+  }
+  function saySoon(m) { setTimeout(function () { kit.toast(m); }, 0); }
+  var WORLDS = [
+    ['Machines', ['Brass machine', 'Chrome lab', 'Enamel toy', 'Bone cathedral', 'Night machine', 'Dense machine', 'Sparse', 'Endless journey']],
+    ['Places', ['Under the sea', 'Space station', 'Toy box', 'Kitchen chaos', 'Sunny greenhouse', 'Clock tower at night']],
+    ['Rube Goldberg: pull the string and watch', ['Rube Goldberg workshop', 'Rube Goldberg toy room', 'Rube Goldberg in ink']],
+    ['Escher: pictures that cannot be', ['Escher print'].concat(ESK.map(function (k) { return 'escher:' + k; }))],
+    ['Fractal worlds', ['Fractal temple', 'Fractal reef', 'Fractal crystals']],
+    ['Rich materials', ['Treasure vault', 'Marble gallery', 'Candy factory', 'Neon night', 'Scrapyard']],
+    ['Pen and ink', ['Ink study', 'Sepia plate', 'Blueprint', 'Clean white']]
+  ];
+  var PRESETS = [
+    { name: 'Ink study', run: explicit(function (k) { k.setAll({ style: 'ink', paper: '#d9d5c9', ink: '#1c1a18', iris: '#4e6b3c', veins: '#a5332b', grain: 0.5, vignette: 0.4, fog: 0.5 }); }) },
+    { name: 'Sepia plate', run: explicit(function (k) { k.setAll({ style: 'ink', paper: '#d8c49a', ink: '#3b2414', iris: '#6b4a1f', veins: '#8e2f1c', grain: 0.7, vignette: 0.55, fog: 0.55 }); }) },
+    { name: 'Blueprint', run: explicit(function (k) { k.setAll({ style: 'ink', paper: '#1f3f6e', ink: '#e9f0f7', iris: '#9fd3ff', veins: '#ffb3a8', grain: 0.3, vignette: 0.3, fog: 0.45 }); }) },
+    { name: 'Clean white', run: explicit(function (k) { k.setAll({ style: 'ink', paper: '#f6f4ef', ink: '#111111', iris: '#3a6e8f', veins: '#c0392b', grain: 0.15, vignette: 0, fog: 0.35 }); }) },
+    { name: 'Brass workshop (solid)', run: explicit(function (k) { k.setAll({ style: 'solid', metals: 'brass', backdrop: '#24211e', shine: 1, bright: 1, fog: 0.5, grain: 0.15, vignette: 0.5 }); }) },
+    { name: 'Chrome lab (solid)', run: explicit(function (k) { k.setAll({ style: 'solid', metals: 'steel', backdrop: '#1c2026', shine: 1.3, bright: 1.1, fog: 0.45, grain: 0.1, vignette: 0.45 }); }) },
+    { name: 'Enamel toy (solid + ink)', run: explicit(function (k) { k.setAll({ style: 'mixed', metals: 'enamel', backdrop: '#e9e3d6', shine: 1, bright: 1.15, outline: 1.4, fog: 0.4, grain: 0.2, vignette: 0.2 }); }) },
+    { name: 'Bone cathedral (solid)', run: explicit(function (k) { k.setAll({ style: 'solid', metals: 'bone', backdrop: '#2a2320', shine: 0.8, bright: 1.1, fog: 0.6, grain: 0.25, vignette: 0.55 }); }) },
+    { name: 'Night machine', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'night', metals: 'brass', pulses: 0.7, fog: 0.45, grain: 0.15, vignette: 0.5 }); }) },
+    { name: 'Sunny greenhouse', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'day', theme: 'garden', metals: 'enamel', fog: 0.4, grain: 0.1, vignette: 0.2 }); }) },
+    { name: 'Kitchen chaos', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'studio', theme: 'kitchen', metals: 'steel', quirky: 0.75, steam: 1.6 }); }) },
+    { name: 'Clock tower at night', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'night', theme: 'clock', metals: 'brass', quirky: 0.7 }); }) },
+    { name: 'Under the sea', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'water', theme: 'sea', metals: 'brass', quirky: 0.7, critters: 30, fog: 0.5, grain: 0.1, vignette: 0.4 }); }) },
+    { name: 'Toy box', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'day', theme: 'toys', metals: 'enamel', quirky: 0.75, marbles: 5, fog: 0.4, grain: 0.1, vignette: 0.2 }); }) },
+    { name: 'Space station', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'space', theme: 'space', metals: 'steel', quirky: 0.7, pulses: 0.6, fog: 0.35, grain: 0.1, vignette: 0.4 }); }) },
+    { name: 'Fractal temple', run: explicit(function (k) { k.setAll({ escher: false, rube: false, style: 'solid', light: 'studio', theme: 'fractal', metals: 'brass', quirky: 0.7, fractal: true, mode: 'explore', glide: 8, fshape: 'temple', fmorph: 0.5, fhue: 0.62, fglow: 0.6, fog: 0.25, grain: 0.1, vignette: 0.35 }); }) },
+    { name: 'Fractal reef', run: explicit(function (k) { k.setAll({ escher: false, rube: false, style: 'solid', light: 'studio', theme: 'fractal', metals: 'bone', quirky: 0.7, fractal: true, mode: 'explore', glide: 8, fshape: 'coral', fmorph: 0.4, fhue: 0.95, fglow: 0.7, fog: 0.25, grain: 0.1, vignette: 0.35 }); }) },
+    { name: 'Fractal crystals', run: explicit(function (k) { k.setAll({ escher: false, rube: false, style: 'solid', light: 'studio', theme: 'fractal', metals: 'steel', quirky: 0.7, fractal: true, mode: 'explore', glide: 8, fshape: 'crystal', fmorph: 0.3, fhue: 0.3, fglow: 0.8, fog: 0.25, grain: 0.1, vignette: 0.35 }); }) },
+    { name: 'Rube Goldberg workshop', run: explicit(function (k) { k.setAll({ escher: false, rube: true, style: 'solid', light: 'studio', theme: 'mixed', metals: 'brass', fractal: false, fog: 0.45, grain: 0.1, vignette: 0.35 }); }) },
+    { name: 'Rube Goldberg toy room', run: explicit(function (k) { k.setAll({ escher: false, rube: true, style: 'solid', light: 'day', theme: 'toys', metals: 'enamel', fractal: false, fog: 0.4, grain: 0.1, vignette: 0.2 }); }) },
+    { name: 'Rube Goldberg in ink', run: explicit(function (k) { k.setAll({ escher: false, rube: true, style: 'ink', theme: 'mixed', paper: '#d9d5c9', ink: '#1c1a18', fractal: false, fog: 0.4, grain: 0.3, vignette: 0.35 }); }) },
+    { name: 'Escher print', run: explicit(function (k) { k.setAll({ rube: false, escher: true, escene: 'stairs', style: 'ink', paper: '#e4dcc8', ink: '#1b1713', outline: 1.4, hatch: 1.05, fine: 1.3, grain: 0.35, vignette: 0.3 }); }) },
+    { name: 'Escher in colour', run: explicit(function (k) { k.setAll({ rube: false, escher: true, escene: 'falls', style: 'solid', light: 'day', metals: 'brass', grain: 0.1, vignette: 0.2 }); }) },
+    { name: 'Treasure vault', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'studio', metals: 'gold', backdrop: '#1d1018', shine: 1.1, bright: 1, fog: 0.45, grain: 0.1, vignette: 0.45 }); }) },
+    { name: 'Marble gallery', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'day', metals: 'marble', shine: 1, bright: 1, fog: 0.4, grain: 0.1, vignette: 0.2 }); }) },
+    { name: 'Candy factory', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'day', metals: 'candy', shine: 1, bright: 1.05, fog: 0.4, grain: 0.05, vignette: 0.15 }); }) },
+    { name: 'Neon night', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'night', metals: 'neon', shine: 1.2, bright: 1, fog: 0.4, grain: 0.1, vignette: 0.4 }); }) },
+    { name: 'Scrapyard', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'studio', metals: 'rust', backdrop: '#2b2520', shine: 0.9, bright: 1.05, fog: 0.5, grain: 0.2, vignette: 0.45 }); }) },
+    { name: 'Endless journey', run: explicit(function (k) { k.setAll({ escher: false, rube: false, endless: true, theme: 'mixed', mode: 'glide', glide: 8 }); }) },
+    { name: 'Dense machine', run: explicit(function (k) { k.setAll({ devices: 170, small: 160, cables: 140, hair: 40, columns: 6, couplings: 0.8, gadgets: 0.7, world: 60 }); }) },
+    { name: 'Sparse', run: explicit(function (k) { k.setAll({ devices: 18, small: 10, cables: 12, hair: 5, eyes: 3, columns: 1, gadgets: 0.2 }); }) }
+  ];
+  function worldName(n) { return n.indexOf('escher:') ? n : ESN[n.slice(7)]; }
+  function worldFile(n) { return n.toLowerCase().replace(/[^a-z0-9]+/g, '-'); }
+  // the machine and the spot on its track that each world's picture shows
+  var START = {'Brass machine': [3018, 63], 'Chrome lab': [6704, 27], 'Enamel toy': [4376, 0.1], 'Bone cathedral': [5055, 0.1], 'Night machine': [6067, 27], 'Dense machine': [420, 72], 'Sparse': [3718, 36], 'Endless journey': [7771, 81], 'Under the sea': [5443, 27], 'Space station': [7404, 72], 'Toy box': [808, 81], 'Kitchen chaos': [2748, 54], 'Sunny greenhouse': [6455, 63], 'Clock tower at night': [5097, 45], 'Treasure vault': [3524, 27], 'Marble gallery': [1196, 0.1], 'Candy factory': [4882, 18], 'Neon night': [2554, 81], 'Scrapyard': [6240, 81], 'Ink study': [6919, 54], 'Sepia plate': [7598, 54], 'Blueprint': [5270, 63], 'Clean white': [2963, 54]};
+  function worldValues(n) {   // all of it, so that you get what its picture shows
+    var o = {}; for (var k in FRESH) if (MINE.indexOf(k) < 0) o[k] = FRESH[k];
+    if (!n.indexOf('escher:')) return Object.assign(o, { escher: true, escene: n.slice(7), light: 'day', grain: 0.1, vignette: 0.2 });
+    var p = PRESETS.filter(function (q) { return q.name.replace(/ \(.*/, '') === n; })[0]; if (p) p.run({ setAll: function (v) { Object.assign(o, v); }, commit: function () {} });
+    if (o.theme === 'sea') o.light = 'water'; if (o.theme === 'space') o.light = 'space';
+    if (START[n]) o.seed = START[n][0];
+    return o;
+  }
+  var pic = { cur: null, open: function () { return this.gallery.isOpen || this.grid.isOpen; } };
+  function enter(o) { explicitUntil = performance.now() + 600; audioOn(); lastTheme = o.theme || S.theme; kit.setAll(o, { nocommit: true }); kit.commit(); cam.vel = [0, 0, 0]; pending = false; applyBtn.hidden = true; needGen = true; }
+  pic.world = function (n) { pic.cur = n; enter(worldValues(n)); pic.at = START[n] ? START[n][1] : 0; saySoon(worldName(n)); };
+  pic.fresh = function () {   // a new machine, a new contraption, or the next impossible picture
+    pic.cur = null; if (S.escher) { goEscher(); return; } audioOn(); explicitUntil = performance.now() + 600;
+    kit.set('seed', 1 + Math.floor(Math.random() * 99999)); kit.commit(); needGen = true; saySoon(S.rube ? 'A new contraption' : 'A new machine');
+  };
+  pic.surprise = function () {
+    var th = any(['mixed', 'mixed', 'workshop', 'kitchen', 'clock', 'garden', 'sea', 'toys', 'space', 'fractal']), o = worldValues('Brass machine');
+    Object.assign(o, newLook([], th), { seed: 1 + Math.floor(Math.random() * 99999), theme: th, devices: Math.round(span(60, 140)), small: Math.round(span(30, 130)), quirky: span(0.4, 0.9), pipe: span(0.75, 1.5), ribbed: Math.random(), marbles: Math.round(span(2, 6)), cables: Math.round(span(30, 120)), curl: span(0.5, 2), hair: Math.round(span(5, 40)), pulses: span(0.3, 0.8), critters: Math.round(span(10, 35)), eyes: Math.round(span(3, 11)) });
+    if (th === 'sea') o.light = 'water'; if (th === 'space') o.light = 'space';
+    if (th === 'fractal') Object.assign(o, { style: 'solid', light: 'studio', fractal: true, fshape: any(['temple', 'coral', 'crystal']), fmorph: span(0.2, 0.8), fhue: Math.random(), fog: 0.25 });
+    pic.cur = null; enter(o); saySoon(o.style === 'ink' ? 'Pen and ink' : MATS[o.metals]);
+  };
+  (function () {
+    var made = UI.buildBar(viewer, [
+      ['worlds', 'worlds', 'Worlds', 'Pick a world by its picture', function () { pic.gallery.open(); }],
+      ['fresh', 'machine', 'New machine', 'Build another one like this', function () { pic.fresh(); }],
+      ['looks', 'looks', 'More looks', 'The same place in other materials and light', function () { pic.grid.open(true); }],
+      ['surprise', 'surprise', 'Surprise me', 'A brand-new world', function () { pic.surprise(); }],
+      ['ride', 'ride', 'Ride', 'Travel along with something that moves', function () { audioOn(); if (S.mode === 'ride') setMode('glide'); else goRide(); }],
+      ['back', 'view', 'Back on track', 'Stop flying on your own', function () { setMode('glide'); }]
+    ]);
+    pic.btn = made.btn; made.btn.back.hidden = true;
+    pic.gallery = new UI.Gallery({ host: viewer, title: 'Worlds', version: VERSION, current: function () { return pic.cur; }, onPick: function (n) { pic.world(n); },
+      groups: function () { return WORLDS.map(function (g) { return [g[0], g[1].map(function (n) { return { key: n, name: worldName(n), file: worldFile(n) }; })]; }); } });
+    pic.grid = new UI.MutationGrid({ host: viewer, name: 'More looks', aspect: function () { return cw / ch; }, parent: function () { return lookOf(S); }, bag: [], breed: function () { return newLook(this.bag); },
+      apply: function (o) { explicitUntil = performance.now() + 600; kit.setAll(o, { nocommit: true }); kit.commit(); pic.cur = null; }, begin: function () { this.bag = []; }, end: function () {},
+      frame: function (tiles) {   // one small picture a frame
+        var t = tiles.filter(function (q) { return q.look && !q.ready; })[0]; if (!t) return; var was = S; S = Object.assign({}, was, t.look);
+        try { t.cv.getContext('2d').drawImage(still(t.cv.width, t.cv.height), 0, 0); } finally { S = was; } this.ready(t);
+      } });
+    pic.sync = function () {
+      if (!kit) return; var b = pic.btn, m = kit.get('mode'), e = kit.get('escher'), r = kit.get('rube');
+      UI.setBtn(b.ride, 'ride', m === 'ride' ? 'Get off' : 'Ride'); b.ride.classList.toggle('on', m === 'ride'); b.ride.hidden = e; b.back.hidden = m !== 'fly' && m !== 'explore';
+      UI.setBtn(b.back, 'view', e ? 'Back to the picture' : r ? 'Follow the ball' : 'Back on track'); UI.setBtn(b.fresh, e ? 'next' : 'machine', e ? 'Next picture' : 'New machine'); b.fresh.title = e ? 'The next impossible picture' : r ? 'Build another contraption' : 'Build another one like this';
+    };
+  })();
+  var PB = pic.btn, onPic = 'On the picture';
+  var levels = {
+    simple: ['top.undo', 'top.export', 'top.sound', 'bar.worlds', 'bar.fresh', 'bar.looks', 'bar.surprise', 'bar.ride', 'bar.back', 'hint'],
+    labels: { export: 'Save' },
+    save: function () { if (rec) return; var f = Math.min(3, 2560 / Math.max(cw, ch)), w = Math.round(cw * f), h = Math.round(ch * f); still(w, h).toBlob(function (b) {
+      if (!b) { kit.toast('Saving did not work'); return; } var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'Pipedream.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000); kit.toast('Saved ' + w + ' × ' + h); }, 'image/png'); },
+    items: [
+      { id: 'bar.worlds', label: 'Worlds', group: onPic, tip: 'Every world as a picture', els: [PB.worlds] },
+      { id: 'bar.fresh', label: 'New machine', group: onPic, tip: 'Another one like this', els: [PB.fresh] },
+      { id: 'bar.looks', label: 'More looks', group: onPic, tip: 'The same place in eight other materials', els: [PB.looks] },
+      { id: 'bar.surprise', label: 'Surprise me', group: onPic, tip: 'A brand-new world', els: [PB.surprise] },
+      { id: 'bar.ride', label: 'Ride', group: onPic, tip: 'Travel along with something that moves', els: [PB.ride] },
+      { id: 'bar.back', label: 'Back on track', group: onPic, tip: 'Shows once you fly on your own', els: [PB.back] },
+      { id: 'hint', label: 'Mouse and touch hint', group: onPic, els: [hint] }
+    ],
+    note: false,   // every world sets dozens of values: "hidden in use" would always be on
+    onChange: function () { if (pending && !kit.itemShown('confirm')) applyPending(); }
+  };
+  var shelfBtn = document.createElement('button'); shelfBtn.type = 'button'; shelfBtn.hidden = true; document.body.appendChild(shelfBtn);
+  if (window.SnickerShelf) window.SnickerShelf.mount({ app: 'Pipedream', button: shelfBtn, getImage: function () { var f = Math.min(2, 2048 / Math.max(cw, ch)); return still(Math.round(cw * f), Math.round(ch * f)); } });
+
   /* ================= kit ================= */
   var kit = SnickerKit.create({
-    app: 'Pipedream', version: VERSION, viewer: viewer,
+    app: 'Pipedream', version: VERSION, viewer: viewer, levels: levels,
     about: 'Fly through a generative machine: turned columns, tubes with couplings, coiled cables, teapots, rubber ducks, spinning gears, bells, light bulbs, marble runs and eyes that turn to watch you. Poke something and the reaction runs down its pipes; press Ride to travel on a pulse, a creature or a marble; switch on the Fractal world and explore an endless fractal around it all; or press Rube Goldberg, pull the string and watch an endless contraption set itself off. Press Escher for impossible stairs, an uphill waterfall and other pictures in the spirit of M. C. Escher, then swing round to see how each one is done. Every pipe and wire is plugged in at both ends. Every seed is a new machine. Inspired by art by Shaun Ford, who made the original pen-and-ink drawing. Record videos from Export.',
     credit: 'Inspired by art by Shaun Ford · Created with help from Claude AI',
     keys: [['W A S D / arrows', 'Fly'], ['Space / C', 'Up / down'], ['Shift', 'Faster'], ['G', 'Glide / fly'], ['R', 'Ride along / next ride'], ['X', 'Explore the fractal world'], ['P', 'Contraption: switch on / pull the string / start again'], ['I', 'Escher world: switch on / next picture'], ['M', 'Sound on / off'], ['Enter', 'Apply pending changes']],
@@ -4087,7 +4241,7 @@
       ] },
       { id: 'material', title: 'Material', icon: 'light', params: [
         { id: 'style', label: 'Look', value: 'solid', options: [{ value: 'ink', label: 'Ink' }, { value: 'solid', label: 'Solid' }, { value: 'mixed', label: 'Solid + ink' }], norand: true, wide: true },
-        { id: 'metals', label: 'Materials', value: 'brass', options: [{ value: 'brass', label: 'Brass & copper' }, { value: 'steel', label: 'Steel & chrome' }, { value: 'enamel', label: 'Painted enamel' }, { value: 'bone', label: 'Ivory & bone' }, { value: 'gold', label: 'Gold & jewels' }, { value: 'black', label: 'Black & gold' }, { value: 'rose', label: 'Rose gold & marble' }, { value: 'verdigris', label: 'Weathered copper' }, { value: 'rust', label: 'Rusty iron' }, { value: 'wood', label: 'Carved wood' }, { value: 'marble', label: 'Marble & bronze' }, { value: 'stone', label: 'Granite & slate' }, { value: 'china', label: 'Blue & white china' }, { value: 'glass', label: 'Coloured glass' }, { value: 'candy', label: 'Candy stripes' }, { value: 'pastel', label: 'Pastel plastic' }, { value: 'rainbow', label: 'Rainbow metal' }, { value: 'neon', label: 'Neon' }], wide: true },
+        { id: 'metals', label: 'Materials', value: 'brass', options: PM, wide: true },
         { id: 'backdrop', label: 'Backdrop', value: '#24211e' },
         { id: 'shine', label: 'Shine', value: 1, min: 0, max: 2, step: 0.01 },
         { id: 'bright', label: 'Brightness', value: 1, min: 0.3, max: 2.5, step: 0.01 },
@@ -4147,44 +4301,13 @@
         { id: 'restart', label: 'Back to start', run: explicit(function (k) { k.set('mode', 'glide'); k.commit(); resetCam(); }) }
       ] }
     ],
-    presets: [
-      { name: 'Ink study', run: explicit(function (k) { k.setAll({ style: 'ink', paper: '#d9d5c9', ink: '#1c1a18', iris: '#4e6b3c', veins: '#a5332b', grain: 0.5, vignette: 0.4, fog: 0.5 }); }) },
-      { name: 'Sepia plate', run: explicit(function (k) { k.setAll({ style: 'ink', paper: '#d8c49a', ink: '#3b2414', iris: '#6b4a1f', veins: '#8e2f1c', grain: 0.7, vignette: 0.55, fog: 0.55 }); }) },
-      { name: 'Blueprint', run: explicit(function (k) { k.setAll({ style: 'ink', paper: '#1f3f6e', ink: '#e9f0f7', iris: '#9fd3ff', veins: '#ffb3a8', grain: 0.3, vignette: 0.3, fog: 0.45 }); }) },
-      { name: 'Clean white', run: explicit(function (k) { k.setAll({ style: 'ink', paper: '#f6f4ef', ink: '#111111', iris: '#3a6e8f', veins: '#c0392b', grain: 0.15, vignette: 0, fog: 0.35 }); }) },
-      { name: 'Brass workshop (solid)', run: explicit(function (k) { k.setAll({ style: 'solid', metals: 'brass', backdrop: '#24211e', shine: 1, bright: 1, fog: 0.5, grain: 0.15, vignette: 0.5 }); }) },
-      { name: 'Chrome lab (solid)', run: explicit(function (k) { k.setAll({ style: 'solid', metals: 'steel', backdrop: '#1c2026', shine: 1.3, bright: 1.1, fog: 0.45, grain: 0.1, vignette: 0.45 }); }) },
-      { name: 'Enamel toy (solid + ink)', run: explicit(function (k) { k.setAll({ style: 'mixed', metals: 'enamel', backdrop: '#e9e3d6', shine: 1, bright: 1.15, outline: 1.4, fog: 0.4, grain: 0.2, vignette: 0.2 }); }) },
-      { name: 'Bone cathedral (solid)', run: explicit(function (k) { k.setAll({ style: 'solid', metals: 'bone', backdrop: '#2a2320', shine: 0.8, bright: 1.1, fog: 0.6, grain: 0.25, vignette: 0.55 }); }) },
-      { name: 'Night machine', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'night', metals: 'brass', pulses: 0.7, fog: 0.45, grain: 0.15, vignette: 0.5 }); }) },
-      { name: 'Sunny greenhouse', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'day', theme: 'garden', metals: 'enamel', fog: 0.4, grain: 0.1, vignette: 0.2 }); }) },
-      { name: 'Kitchen chaos', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'studio', theme: 'kitchen', metals: 'steel', quirky: 0.75, steam: 1.6 }); }) },
-      { name: 'Clock tower at night', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'night', theme: 'clock', metals: 'brass', quirky: 0.7 }); }) },
-      { name: 'Under the sea', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'water', theme: 'sea', metals: 'brass', quirky: 0.7, critters: 30, fog: 0.5, grain: 0.1, vignette: 0.4 }); }) },
-      { name: 'Toy box', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'day', theme: 'toys', metals: 'enamel', quirky: 0.75, marbles: 5, fog: 0.4, grain: 0.1, vignette: 0.2 }); }) },
-      { name: 'Space station', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'space', theme: 'space', metals: 'steel', quirky: 0.7, pulses: 0.6, fog: 0.35, grain: 0.1, vignette: 0.4 }); }) },
-      { name: 'Fractal temple', run: explicit(function (k) { k.setAll({ escher: false, rube: false, style: 'solid', light: 'studio', theme: 'fractal', metals: 'brass', quirky: 0.7, fractal: true, mode: 'explore', glide: 8, fshape: 'temple', fmorph: 0.5, fhue: 0.62, fglow: 0.6, fog: 0.25, grain: 0.1, vignette: 0.35 }); }) },
-      { name: 'Fractal reef', run: explicit(function (k) { k.setAll({ escher: false, rube: false, style: 'solid', light: 'studio', theme: 'fractal', metals: 'bone', quirky: 0.7, fractal: true, mode: 'explore', glide: 8, fshape: 'coral', fmorph: 0.4, fhue: 0.95, fglow: 0.7, fog: 0.25, grain: 0.1, vignette: 0.35 }); }) },
-      { name: 'Fractal crystals', run: explicit(function (k) { k.setAll({ escher: false, rube: false, style: 'solid', light: 'studio', theme: 'fractal', metals: 'steel', quirky: 0.7, fractal: true, mode: 'explore', glide: 8, fshape: 'crystal', fmorph: 0.3, fhue: 0.3, fglow: 0.8, fog: 0.25, grain: 0.1, vignette: 0.35 }); }) },
-      { name: 'Rube Goldberg workshop', run: explicit(function (k) { k.setAll({ escher: false, rube: true, style: 'solid', light: 'studio', theme: 'mixed', metals: 'brass', fractal: false, fog: 0.45, grain: 0.1, vignette: 0.35 }); }) },
-      { name: 'Rube Goldberg toy room', run: explicit(function (k) { k.setAll({ escher: false, rube: true, style: 'solid', light: 'day', theme: 'toys', metals: 'enamel', fractal: false, fog: 0.4, grain: 0.1, vignette: 0.2 }); }) },
-      { name: 'Rube Goldberg in ink', run: explicit(function (k) { k.setAll({ escher: false, rube: true, style: 'ink', theme: 'mixed', paper: '#d9d5c9', ink: '#1c1a18', fractal: false, fog: 0.4, grain: 0.3, vignette: 0.35 }); }) },
-      { name: 'Escher print', run: explicit(function (k) { k.setAll({ rube: false, escher: true, escene: 'stairs', style: 'ink', paper: '#e4dcc8', ink: '#1b1713', outline: 1.4, hatch: 1.05, fine: 1.3, grain: 0.35, vignette: 0.3 }); }) },
-      { name: 'Escher in colour', run: explicit(function (k) { k.setAll({ rube: false, escher: true, escene: 'falls', style: 'solid', light: 'day', metals: 'brass', grain: 0.1, vignette: 0.2 }); }) },
-      { name: 'Treasure vault', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'studio', metals: 'gold', backdrop: '#1d1018', shine: 1.1, bright: 1, fog: 0.45, grain: 0.1, vignette: 0.45 }); }) },
-      { name: 'Marble gallery', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'day', metals: 'marble', shine: 1, bright: 1, fog: 0.4, grain: 0.1, vignette: 0.2 }); }) },
-      { name: 'Candy factory', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'day', metals: 'candy', shine: 1, bright: 1.05, fog: 0.4, grain: 0.05, vignette: 0.15 }); }) },
-      { name: 'Neon night', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'night', metals: 'neon', shine: 1.2, bright: 1, fog: 0.4, grain: 0.1, vignette: 0.4 }); }) },
-      { name: 'Scrapyard', run: explicit(function (k) { k.setAll({ style: 'solid', light: 'studio', metals: 'rust', backdrop: '#2b2520', shine: 0.9, bright: 1.05, fog: 0.5, grain: 0.2, vignette: 0.45 }); }) },
-      { name: 'Endless journey', run: explicit(function (k) { k.setAll({ escher: false, rube: false, endless: true, theme: 'mixed', mode: 'glide', glide: 8 }); }) },
-      { name: 'Dense machine', run: explicit(function (k) { k.setAll({ devices: 170, small: 160, cables: 140, hair: 40, columns: 6, couplings: 0.8, gadgets: 0.7, world: 60 }); }) },
-      { name: 'Sparse', run: explicit(function (k) { k.setAll({ devices: 18, small: 10, cables: 12, hair: 5, eyes: 3, columns: 1, gadgets: 0.2 }); }) }
-    ],
+    presets: PRESETS,
     actions: {
       random: explicit(function (k) {
         k.randomize(['machine', 'plumbing']);
         k.set('seed', 1 + Math.floor(Math.random() * 99999)); k.commit();
-      })
+      }),
+      shelf: window.SnickerShelf ? function () { shelfBtn.click(); } : null
     },
     export: {
       extra: [
@@ -4192,24 +4315,7 @@
         { label: 'Record video (WebM)', icon: 'render', run: function (o) { startRec('webm', o); } }
       ],
       maxSize: Math.min(8192, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_TEXTURE_SIZE)),
-      render: function (w, h, mime, q) {
-        return new Promise(function (res) {
-          var tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-          var rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
-          var fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-          gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
-          drawScene(w, h, Math.max(1, h / ch));
-          var px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
-          gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteRenderbuffer(rb); gl.deleteTexture(tex);
-          var c = document.createElement('canvas'); c.width = w; c.height = h;
-          var x = c.getContext('2d'), img = x.createImageData(w, h), row = w * 4;
-          for (var y = 0; y < h; y++) img.data.set(px.subarray((h - 1 - y) * row, (h - y) * row), y * row);
-          x.putImageData(img, 0, 0); c.toBlob(res, mime, q);
-        });
-      }
+      render: function (w, h, mime, q) { return new Promise(function (res) { still(w, h).toBlob(res, mime, q); }); }
     },
     onChange: function (id, v) {
       if (id === 'confirm') { localStorage.setItem(CKEY, v ? '1' : '0'); if (!v) applyPending(); return; }
@@ -4225,10 +4331,11 @@
       if (id === 'sound') { localStorage.setItem(SKEY, v ? '1' : '0'); showSound(); if (v) audioOn(); return; }
       if (!GEO[id] || (S.escher ? id !== 'seed' : S.rube && !RGEO[id])) return;
       var now = performance.now();
-      if (S.confirm && now > explicitUntil && now - fieldTouch < 3000) { pending = true; applyBtn.hidden = false; }
+      if (S.confirm && kit.itemShown('confirm') && now > explicitUntil && now - fieldTouch < 3000) { pending = true; applyBtn.hidden = false; }
       else { pending = false; applyBtn.hidden = true; needGen = true; }
     }
   });
+  FRESH = Object.assign({}, kit.values); PM.forEach(function (o) { MATS[o.value] = o.label; });
   // the sea and space themes bring their own lighting, and put it back when you leave them
   var lastTheme = 'mixed';
   function themeLight(v) {
@@ -4254,14 +4361,14 @@
   // Ride / Get off in the top bar
   var rideBtn = document.createElement('button'); rideBtn.type = 'button'; rideBtn.className = 'pd-sound';
   rideBtn.addEventListener('click', function () { if (S.mode === 'ride') setMode('glide'); else goRide(); });
-  function showRide() { var on = kit.get('mode') === 'ride';
+  function showRide() { var on = kit.get('mode') === 'ride'; pic.sync();
     rideBtn.innerHTML = '\uD83D\uDC1E<span> ' + (on ? 'Get off' : 'Ride') + '</span>'; rideBtn.setAttribute('aria-label', on ? 'Get off' : 'Ride');
     rideBtn.title = on ? 'Stop riding and go back to gliding (G)' : 'Ride through the machine on a pulse, a creature or a marble (R)';
   }
   showRide();
   var rubeBtn = document.createElement('button'); rubeBtn.type = 'button'; rubeBtn.className = 'pd-sound';
   rubeBtn.addEventListener('click', function () { audioOn(); setRube(!kit.get('rube')); });
-  function showRubeBtn() { var on = kit.get('rube');
+  function showRubeBtn() { var on = kit.get('rube'); pic.sync();
     rubeBtn.innerHTML = '\uD83C\uDFB3<span> ' + (on ? 'Back to the machine' : 'Rube Goldberg') + '</span>';
     rubeBtn.setAttribute('aria-label', on ? 'Back to the machine' : 'Rube Goldberg machine');
     rubeBtn.title = on ? 'Leave the contraption and go back to the machine' : 'Pull a string and set off an endless Rube Goldberg machine (P)';
@@ -4269,14 +4376,16 @@
   showRubeBtn();
   var eschBtn = document.createElement('button'); eschBtn.type = 'button'; eschBtn.className = 'pd-sound';
   eschBtn.addEventListener('click', function () { audioOn(); setEscher(!kit.get('escher')); });
-  function showEschBtn() { var on = kit.get('escher');
+  function showEschBtn() { var on = kit.get('escher'); pic.sync();
     eschBtn.innerHTML = '\uD83C\uDF00<span> ' + (on ? 'Back to the machine' : 'Escher') + '</span>'; eschBtn.setAttribute('aria-label', on ? 'Back to the machine' : 'Escher world');
     eschBtn.title = on ? 'Leave the Escher world and go back to the machine' : 'Impossible stairs, uphill water and other things that cannot be (I)';
   }
   showEschBtn();
   kit.addTop(applyBtn); kit.addTop(stopBtn); kit.addTop(rubeBtn); kit.addTop(eschBtn); kit.addTop(rideBtn); kit.addTop(soundBtn);
+  [['top.rube', 'Rube Goldberg', rubeBtn], ['top.escher', 'Escher', eschBtn], ['top.ride', 'Ride', rideBtn], ['top.sound', 'Sound on or off', soundBtn]].forEach(function (q) { levels.items.push({ id: q[0], label: q[1], group: 'Top bar', els: [q[2]] }); });
+  kit.setLevel(kit.level);
   S = kit.values;
-  window.pipedream = { kit: kit, version: VERSION, cam: cam, stats: {}, poke: function (x, y) { return poke(x, y); }, pull: function () { return goRube(); } };
+  window.pipedream = { spot: function (s) { cam.s = s; updateGlide(0); visCells = visibleCells(); }, kit: kit, pic: pic, still: still, worlds: WORLDS, worldFile: worldFile, get S() { return S; }, get busy() { return needGen; }, version: VERSION, cam: cam, stats: {}, poke: function (x, y) { return poke(x, y); }, pull: function () { return goRube(); } };
   resize();
   requestAnimationFrame(tick);
 })();

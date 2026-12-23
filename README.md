@@ -4,6 +4,14 @@ Fly through a generative pen-and-ink machine in 3D. Every seed builds a new worl
 
 Inspired by art by **Shaun Ford**, who made the original pen-and-ink drawing of connected pipes and strange objects that this app grew from. The Escher world is a homage to **M. C. Escher**, and to Lionel and Roger Penrose, whose impossible triangle and staircase he drew on; its scenes are original and it is not connected with the M. C. Escher Company. Created with help from Claude AI.
 
+## Simple, My setup and Full
+
+Three buttons in the top bar decide how much you see. They only hide and show things; your world stays as it is.
+
+- **Simple** (opens first): **Worlds** (every world as a picture), **New machine** (another one like it; in the Escher world, the next picture), **More looks** (the same place in eight other materials and lights), **Surprise me** and **Ride**. **Back on track** shows once you fly on your own. Save, Undo / Redo, Sound, Theme, Shelf, Fullscreen and Help are above it.
+- **My setup**: your own list. It starts as a copy of Simple; **Add or remove** ticks what you want to see.
+- **Full**: everything below.
+
 ## Use
 
 - **Glide** (the default) carries you on a loop through the machine; drag to look around.
@@ -30,6 +38,7 @@ Built with WebGL1 and no libraries, on snicker-kit (desktop palettes and phone t
 
 ## Changelog
 
+- **2.12.0** — **Simple, My setup and Full**: a plain view with a handful of buttons, one you put together yourself, and everything. New: **Worlds** shows 36 worlds as pictures, **More looks** shows the place you are in with eight other materials and lights, and **Surprise me** builds something brand-new. The **Shelf** button sends the view to your other apps.
 - **2.11.0** — The **Rube Goldberg** machine now travels in every direction: it climbs, plunges, spirals and doubles back over itself, and the camera picks a fresh angle for each step. There are ten new machines (a barber's pole, a giant record player, a juggling octopus, a flying saucer, a pirate ship, a tuba, a domino staircase, an umbrella drop, trapdoors and zigzag chutes) and three new tracks: a coaster drop, a chain lift and a tube that sucks the ball upwards. **Twists & climbs** sets how wild the route gets.
 - **2.10.1** — Fix: on long runs, clocks, drums, dishes and other objects no longer flicker or show dark patches, however far the contraption or the endless world goes. The ball also no longer pokes through the side of the teacup as it pours.
 - **2.10.0** — An **Escher** world: endless stairs, an uphill waterfall, impossible beams, a house with three gravities, fish that swim out of their pattern and a boardwalk with only one side. **Reveal the trick** swings the camera round to show how each impossible picture is done. **Rube Goldberg** gains ten new machines, among them a giant toaster, a pinball table, a whale spout and a hungry frog, plus seven new gadget parts. There are 14 new **Materials**, including gold and jewels, carved wood, marble, rusty iron, painted china, coloured glass, candy stripes and neon.
