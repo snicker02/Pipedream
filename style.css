@@ -35,3 +35,8 @@
 #pdesch button:hover, #pdesch .show { background: #e0a030; color: #1a1408; }
 #pdesch .show { white-space: nowrap; font-size: 13px; }
 @media (pointer: coarse) { #pdesch button { min-width: 38px; min-height: 38px; } }
+/* Simple and My setup: the controls on the picture sit at the bottom */
+body.sk-simple #hint, body.sk-mysetup #hint { bottom: calc(84px + env(safe-area-inset-bottom)); max-width: calc(100% - 20px); box-sizing: border-box; }
+body.sk-simple .pd-sound span { display: none; }
+@media (max-width: 760px) { body.sk-simple #hint, body.sk-mysetup #hint { bottom: calc(92px + env(safe-area-inset-bottom)); white-space: normal; text-align: center; width: max-content; } }
+@media (max-height: 500px) and (orientation: landscape) { body.sk-simple #hint, body.sk-mysetup #hint { bottom: 60px; } }
