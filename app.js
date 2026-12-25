@@ -6,7 +6,7 @@
  */
 (function () {
   'use strict';
-  var VERSION = '2.12.0';
+  var VERSION = '2.12.1';
 
   /* ================= random ================= */
   var R = Math.random;
@@ -2833,7 +2833,7 @@
       if (prev) { var d = vsub(p, prev), l = vlen(d); if (l > 1e-4 && l < 2) { var ax = vcross(YA, d); if (vlen(ax) > 1e-5) rot = mmul(rotAbout([0, 0, 0], vnorm(ax), Math.hypot(d[0], d[2]) / 0.5), rot); } }
       prev = p; var q = new Float64Array(rot); q[12] = p[0]; q[13] = p[1]; q[14] = p[2]; return q;
     }, function () { ballMesh(kind); });
-    return m;
+    m.isBall = true; m.from = from; m.to = to; return m;
   }
   function through(tl) { ball(st.inB, tl, 0, tl.now); st.dur = tl.now; st.v = tl.v; st.outB = st.inB; look3(0, tl); }   // the ball that came in also goes out
   function newBall() { var k; do k = pick(BALLS); while (k === st.inB); return k; }
@@ -2848,7 +2848,7 @@
     for (i = 0; i < n; i++) {
       if (i) { var ds = vdist(pts[i], pts[i - 1]); acc += ds; pacc += ds; }
       if (acc > 1.1 || !i) { acc = 0; withSlot(o.tie || WOOD, function () { box(B, vmad(pts[i], ups[i], -0.58), sds[i], ups[i], vcross(sds[i], ups[i]), [0.55, 0.05, 0.12], 0); }); }
-      if (!o.nopost && pacc > 5.5 && i < n - 4) { pacc = 0; post(vmad(pts[i], ups[i], -0.6)); }
+      if (!o.nopost && pacc > 5.5 && i < n - 4) { pacc = 0; var pt = vmad(pts[i], ups[i], -0.6); pt.w = Math.max(0.17, 0.4 * (1 - 0.8 * Math.sqrt(Math.max(0, 1 - ups[i][1] * ups[i][1])))); post(pt); }
     }
   }
   function clearTube(pts, nopost) {
@@ -2891,11 +2891,11 @@
       for (i = 0; i <= 28; i++) { var u = i / 28; c.push([xl * u, -d * sm(u), 0]); }
       for (k = 0; k < n; k++) for (i = 1; i <= 40; i++) { var th = i / 40 * Math.PI * 2; c.push([xl + r * Math.sin(th) + k * 0.6 + 0.6 * i / 40, -d + r * (1 - Math.cos(th)), off * (k + sm(i / 40))]); }
       var e = c[c.length - 1]; for (i = 1; i <= 16; i++) c.push([e[0] + i * 0.3, e[1], e[2]]);
-      rails(c, { side: ZA, nopost: true, tie: YELLOW }); [[1.5, -0.8], [e[0] + 3.5, -d - 0.65]].forEach(function (q) { post([q[0], q[0] < 2 ? -0.9 : q[1], q[0] < 2 ? 0 : e[2]]); }); post([xl, -d - 0.65, 0]);
+      rails(c, { side: ZA, nopost: true, tie: YELLOW }); var sl = vnorm(vsub(c[6], c[4])), pt = [c[5][0] + sl[1] * 0.62, c[5][1] - sl[0] * 0.62, 0]; pt.w = 0.2; post(pt); post([e[0] + 3.5, -d - 0.65, e[2]]); post([xl, -d - 0.65, 0]);
       var t = track(c[0]).roll(c, st.v0, 13); t.v = 7; through(t); st.wide = 1.25; fin(c, 0); on(t.now * 0.55, [xl, -d + r, 0], 'whoosh');
     },
     helix: function () {
-      var R0 = rnd(2.6, 3.4), n = st.leg === 'dive' ? ri(3, 4) : ri(2, 3), pitch = st.leg === 'dive' ? 2.6 : 2.1, s = chance(0.5) ? 1 : -1, x0 = 3, c = [], i, N = n * 44, D = n * pitch + 0.6;
+      var R0 = rnd(2.6, 3.4), n = st.leg === 'dive' ? ri(3, 4) : ri(2, 3), pitch = st.leg === 'dive' ? 2.6 : 2.1, s = chance(0.5) ? 1 : -1, x0 = 4.2, c = [], i, N = n * 44, D = n * pitch + 0.6;
       for (i = 0; i < 12; i++) c.push([x0 * i / 12, -0.3 * i / 12, 0]);
       for (i = 0; i <= N; i++) { var a = i / N * n * Math.PI * 2; c.push([x0 + R0 * Math.sin(a), -0.3 - pitch * n * i / N, s * R0 * (1 - Math.cos(a))]); }
       for (i = 1; i <= 26; i++) c.push([x0 + (R0 + 2.5) * i / 26, -0.3 - pitch * n - 0.3 * i / 26, 0]);
@@ -3118,7 +3118,7 @@
       glass(function () { grid(B, 26, 44, function (i, j) { var r = 0.62 + (RR + 0.1 - 0.62) * i / 25, a = j / 44 * Math.PI * 2, e = 0.03, sl = (sy(r + e) - sy(r - e)) / (2 * e), d = [Math.cos(a), 0, Math.sin(a)]; return [vadd(vmad(c, d, r), [0, sy(r) - 0.05, 0]), vnorm([-d[0] * sl, 1, -d[2] * sl]), r, a * r]; }, 0); tube(B, [[c[0], sy(0.62), c[2]], [c[0], -5, c[2]], [c[0], -5.6, c[2]]], function () { return 0.62; }, { seg: 18 }); });
       withSlot(RED, function () { ring(vadd(c, [0, sy(RR) + 0.02, 0]), XA, ZA, RR + 0.1, 0.15, { seg: 9 }); }); withSlot(st.trim, function () { [0.78, 0.55, 0.32].forEach(function (f) { var r = RR * f; ring(vadd(c, [0, sy(r) - 0.14, 0]), XA, ZA, r, 0.05, { seg: 6 }); }); ring(vadd(c, [0, -4.4, 0]), XA, ZA, 0.68, 0.09, { seg: 6 }); ring(vadd(c, [0, -5.6, 0]), XA, ZA, 0.68, 0.09, { seg: 6 });
         for (i = 0; i < 4; i++) { var g = i * Math.PI / 2 + 0.785, d = [Math.cos(g), 0, Math.sin(g)]; tube(B, catmull([vadd(vmad(c, d, RR + 0.1), [0, -0.5, 0]), vadd(vmad(c, d, RR * 0.95), [0, -3, 0]), vadd(vmad(c, d, 1.6), [0, -4.3, 0]), vadd(vmad(c, d, 0.7), [0, -4.4, 0])], 8), function () { return 0.1; }, { seg: 7 }); } });
-      post(vadd(c, [-0.72, -4.5, 0])); var ye = -7; tl.fly([c[0], ye, c[2]], 0); on(t1, c, 'whoosh', { v: 0.7 }); on(tl.now, tl.pos, 'tock'); tl.fly([c[0] + 1.3, ye, c[2]], 0.25); tl.line([c[0] + 5.5, ye, c[2]], 4); shelf(c[0] - 0.8, c[0] + 5.5, ye, { z: c[2] }); st.drop = true; st.wide = 1.3; through(tl); look3(0, function (t) { return mix3(tl.at(t), vadd(c, [0, -1.4, 0]), 0.75 * sm((t - t0) / 1.2) * (1 - sm((t - t1 + 0.7) / 0.8))); }); exit(tl.pos, 0);
+      var fp = vadd(c, [-0.78, -4.5, 0]); fp.w = 0.22; post(fp); var ye = -7; tl.fly([c[0], ye, c[2]], 0); on(t1, c, 'whoosh', { v: 0.7 }); on(tl.now, tl.pos, 'tock'); tl.fly([c[0] + 1.3, ye, c[2]], 0.25); tl.line([c[0] + 5.5, ye, c[2]], 4); shelf(c[0] - 0.8, c[0] + 5.5, ye, { z: c[2] }); st.drop = true; st.wide = 1.3; through(tl); look3(0, function (t) { return mix3(tl.at(t), vadd(c, [0, -1.4, 0]), 0.75 * sm((t - t0) / 1.2) * (1 - sm((t - t1 + 0.7) / 0.8))); }); exit(tl.pos, 0);
     },
     crane: function () {   // a magnet picks the ball up and carries it over
       var up = rnd(1.5, 5), H = up + 4.6, xa = 2.4, xb = xa + rnd(6, 8), tl = track([0, 0, 0]).line([xa, 0, 0], st.v0), t0 = tl.now, y1 = up + 1.3; shelf(-0.3, xa + 1, 0); withSlot(RED, function () { box(B, [xa + 0.85, -0.2, 0], XA, YA, ZA, [0.1, 0.32, 0.6], 0); });
@@ -3182,16 +3182,16 @@
     coaster: function () {   // up on a chain, then over the top
       var a = st.want, up = rnd(4.5, 7), H = up + 3, L = rnd(24, 28), c = course(L, function (u) { return a * sm(u); }, function (u) { return H * sm((u - 0.03) / 0.5) - 4.5 * sm((u - 0.56) / 0.22) + 1.5 * sm((u - 0.8) / 0.2); }), k = Math.floor(c.length * 0.56), A = c.slice(0, k + 1), Z = c.slice(k), S1 = [0], i;
       for (i = 1; i < A.length; i++) S1.push(S1[i - 1] + vdist(A[i], A[i - 1])); var pa = { pts: A, S: S1 }, LA = S1[S1.length - 1], v = 5.2, tl = track(c[0]).add(LA / v, function (u) { return pathAt(pa, u * LA).p; }), t1 = tl.now; tl.roll(Z, 2.4, 12);
-      rails(c, { tie: RED }); withSlot(6, function () { tube(B, A.map(function (p) { return vadd(p, [0, -0.5, 0]); }), function () { return 0.07; }, { seg: 5 }); });
+      rails(c, { tie: RED }); withSlot(6, function () { tube(B, A.map(function (p, i) { var T = vnorm(vsub(A[Math.min(k, i + 1)], A[Math.max(0, i - 1)])), h = Math.hypot(T[0], T[2]) || 1; return vadd(p, [T[0] / h * T[1] * 0.52, -h * 0.52, T[2] / h * T[1] * 0.52]); }), function () { return 0.07; }, { seg: 5 }); });
       B.slot = YELLOW; for (i = 0; i < 12; i++) (function (i) { mv(function (t) { var q = pathAt(pa, (((i / 12 * LA - 0.62 + v * clamp(t, 0, t1 + 1)) % LA) + LA) % LA), N = vnorm(vsub(YA, vmul(q.T, q.T[1]))); return frameM(q.T, N, vcross(q.T, N), vmad(q.p, N, -0.42)); }, function () { box(B, [0, 0.1, 0], XA, YA, ZA, [0.07, 0.22, 0.2], 0); }); })(i);
       for (i = 0; i < 9; i++) on(0.2 + i * t1 / 9, pathAt(pa, i / 9 * LA).p, 'tick', { v: 1.3 }); on(t1 + 0.3, c[k], 'whoosh', { v: 1.2 }); st.cp = under(c, 5); st.wide = 1.35; through(tl); fin(c, a);
     },
     vacuum: function () {   // sucked up a clear tube, once round and out at the top
       var a = st.want, s = a <= 0 ? -1 : 1, r = 2.9, up = rnd(7, 10), tot = Math.PI * 2 + Math.abs(a), c = [2, 0, s * r], P = [], i, n = 96, S1 = [0]; function at1(g) { return [c[0] + r * Math.sin(g), 0, c[2] - s * r * Math.cos(g)]; }
       function yy(g) { var u = g / tot; return up * (0.15 * u * u * u + 0.85 * sm(u)); }
-      for (i = 0; i < 6; i++) P.push([i / 3, 0, 0]); for (i = 0; i <= n; i++) { var g = i / n * tot, q = at1(g); q[1] = yy(g); P.push(q); } var D = [Math.cos(a), 0, Math.sin(a)], e = P[P.length - 1]; for (i = 1; i <= 10; i++) P.push(vmad(e, D, i * 0.25));
+      for (i = 0; i < 6; i++) P.push([i / 3, 0, 0]); for (i = 0; i <= n; i++) { var g = i / n * tot, q = at1(g); q[1] = yy(g); P.push(q); } var D = [Math.cos(a), 0, Math.sin(a)], e = P[P.length - 1]; for (i = 1; i <= 18; i++) P.push(vmad(e, D, i * 0.25));
       for (i = 1; i < P.length; i++) S1.push(S1[i - 1] + vdist(P[i], P[i - 1])); var pa = { pts: P, S: S1 }, L = S1[S1.length - 1], tl = track(P[0]).add(L / 9.5, function (u) { return pathAt(pa, L * (0.35 * u + 0.65 * u * u * (1.6 - 0.6 * u))).p; }); tl.v = 6;
-      clearTube(P, true); mast([c[0], up + 1.2, c[2]], -1.6); withSlot(0, function () { for (i = 14; i < P.length - 12; i += 12) rod(vmad(P[i], vnorm([c[0] - P[i][0], 0, c[2] - P[i][2]]), 0.72), [c[0], P[i][1] - 0.5, c[2]], 0.08); });
+      clearTube(P, true); mast([c[0], up + 1.2, c[2]], -1.6); withSlot(0, function () { for (i = 14; i < P.length - 20; i += 12) rod(vmad(P[i], vnorm([c[0] - P[i][0], 0, c[2] - P[i][2]]), 0.72), [c[0], P[i][1] - 0.5, c[2]], 0.08); });
       B.slot = RED; mv(function (t) { return rotAbout([c[0], up + 1.3, c[2]], YA, 9 * clamp(t, -1, tl.now + 1)); }, function () { for (i = 0; i < 4; i++) { var d = around(XA, ZA, i * Math.PI / 2); ellipsoid(B, vadd(vmad([c[0], up + 1.45, c[2]], d, 0.7), [0, 0, 0]), d, vnorm(vadd(YA, vmul(vcross(d, YA), 0.5))), vnorm(vcross(d, vadd(YA, vmul(vcross(d, YA), 0.5)))), [0.65, 0.05, 0.25], 0, 6, 10); } sphere(B, [c[0], up + 1.5, c[2]], 0.22, 0, 8, 12); });
       on(0, P[0], 'whoosh', { v: 1.3 }); on(tl.now, tl.pos, 'pop', { v: 1.3 }); st.wide = 1.3; through(tl); exit(tl.pos, a);
     },
@@ -3296,7 +3296,7 @@
     zigzag: function () {   // to and fro down a stack of chutes, towards you and away again
       var a = st.want, n = ri(4, 5), x = 4, h = 3.2, dr = 0.95, fall = 1.15, y = -0.7, i, s; if (Math.abs(a) > 0.5) { s = a < 0 ? -1 : 1; if (n % 2 === 0) s = -s; } else s = chance(0.5) ? 1 : -1;
       var tl = track([0, 0, 0]).line([1.5, 0, 0], st.v0); shelf(-0.3, 1.9, 0); 
-      for (i = 0; i < n; i++) { (function (i, s, y) { var A = [x, y, -s * h], E = [x, y - dr, s * h]; if (!i) { A = [x, y, 0]; } tl.fly(A, i ? 0.05 : 0.3); on(tl.now, A, 'knock', { f: 700 - i * 60 }); tl.roll(line3(A, E, 20), 4.6, 8); var T = vnorm(vsub(E, [x, y, -s * h])), N = vnorm(vcross(XA, T)); if (N[1] < 0) N = vmul(N, -1); var za = i ? -h - 0.75 : -1.1, L = h + 0.1 - za, mid = vadd(vmad([x, y - dr / 2, 0], T, (za + h + 0.1) / 2), vmul(N, -0.6)); B.slot = [RED, YELLOW, BLUE, LEAF, PINK, TERRA][i];
+      for (i = 0; i < n; i++) { (function (i, s, y) { var A = [x, y, -s * (h + 0.2)], E = [x, y - dr, s * h]; if (!i) { A = [x, y, 0]; } tl.fly(A, i ? 0.05 : 0.3); on(tl.now, A, 'knock', { f: 700 - i * 60 }); tl.roll(line3(A, E, 20), 4.6, 8); var T = vnorm(vsub(E, [x, y, -s * h])), N = vnorm(vcross(XA, T)); if (N[1] < 0) N = vmul(N, -1); var za = i ? -h - 0.75 : -1.1, L = h - 0.35 - za, mid = vadd(vmad([x, y - dr / 2, 0], T, (za + h - 0.35) / 2), vmul(N, -0.6)); B.slot = [RED, YELLOW, BLUE, LEAF, PINK, TERRA][i];
         withSlot(B.slot, function () { box(B, mid, XA, N, T, [0.72, 0.08, L / 2], 0); [-1, 1].forEach(function (k) { box(B, vadd(vmad(mid, N, 0.28), [k * 0.72, 0, 0]), XA, N, T, [0.06, 0.32, L / 2], 0); }); box(B, vmad(vmad(mid, T, -L / 2), N, 0.45), XA, N, T, [0.78, 0.5, 0.06], 0); }); [-1.9, 1.9].forEach(function (z) { if (!i && z * s < -1) return; withSlot(0, function () { var yy = y - dr / 2 - 0.68 - (z * s) * dr / (2 * h); rod([x - 1.1, yy, z], [x + 1.1, yy, z], 0.08); }); }); })(i, s, y); y -= dr + fall; s = -s; }
       s = -s; var yb = y + 0.1; withSlot(st.trim, function () { [-1, 1].forEach(function (k) { [-1.9, 1.9].forEach(function (z) { rod([x + k * 1.1, 0.4, z], [x + k * 1.1, yb + 0.9, z], 0.11); sphere(B, [x + k * 1.1, 0.45, z], 0.18, 0, 8, 10); }); rod([x + k * 1.1, 0.1, -1.9], [x + k * 1.1, 0.1, 1.9], 0.08); }); [-1.9, 1.9].forEach(function (z) { rod([x - 1.1, 0.2, z], [x + 1.1, 0.2, z], 0.08); }); }); [-1, 1].forEach(function (k) { post([x + k * 1.1, yb + 0.9, -s * 1.9]); });
       var e = [x, yb, s * (h + 0.75)]; tl.fly(e, 0.05); on(tl.now, e, 'tock'); st.drop = true; st.wide = 1.35; leave(tl, e, a, 4.6); through(tl);
@@ -3476,9 +3476,14 @@
   function addStep(force) {   // build the next step where the last one ends; if it would run into something, try others and keep the clearest
     var r = rube, seed = (S.seed | 0) * 2654435761 + 99 + r.n * 83492791, best = 0, bh = 1e9, gags = r.gags.slice(), q;
     R = mulberry((seed + 7) | 0); if (r.leg.n <= 0 && !r.lastTrack && !force) nextLeg(); if (r.lastTrack && !force) r.leg.n--;
-    for (var i = 0; i < 5; i++) { r.gags = gags.slice(); q = makeStep(force, seed + i * 77003); if (q.hits < bh) { bh = q.hits; best = i; } if (force || q.hits <= 5) break; }
-    if (i === 5 && best !== 4) { r.gags = gags.slice(); q = makeStep(force, seed + best * 77003); }
+    for (var i = 0; i < 8; i++) { r.gags = gags.slice(); q = makeStep(force, seed + i * 77003); if (q.hits < bh) { bh = q.hits; best = i; } if (force || q.hits <= 5) break; }
+    if (i === 8 && best !== 7) { r.gags = gags.slice(); q = makeStep(force, seed + best * 77003); }
     return placeStep(q);
+  }
+  function pointGrid() {   // a set of points that can say whether one of them is near
+    var g = new Map(); function key(x, y, z) { return ((x + 500) * 1000 + y + 500) * 1000 + z + 500; }
+    return { add: function (p) { var k = key(Math.floor(p[0] / 2), Math.floor(p[1] / 2), Math.floor(p[2] / 2)), a = g.get(k); if (a) a.push(p); else g.set(k, [p]); },
+      near: function (p, R) { if (!g.size) return false; for (var x = Math.floor((p[0] - R) / 2); x <= Math.floor((p[0] + R) / 2); x++) for (var y = Math.floor((p[1] - R) / 2); y <= Math.floor((p[1] + R) / 2); y++) for (var z = Math.floor((p[2] - R) / 2); z <= Math.floor((p[2] + R) / 2); z++) { var a = g.get(key(x, y, z)); if (a) for (var i = 0; i < a.length; i++) if (vdist(a[i], p) < R) return true; } return false; } };
   }
   function makeStep(force, seed) {
     var r = rube, k; R = mulberry(seed | 0);
@@ -3486,33 +3491,58 @@
     var TH = ['workshop', 'kitchen', 'clock', 'garden', 'sea', 'toys', 'space', 'fractal']; areas = [{ t: S.theme === 'mixed' ? pick(TH) : S.theme, p: [0, 0, 0] }];
     st = { ev: [], foc: [], posts: [], hang: [], inB: r.ball, v0: r.v, wide: 1, trim: r.trim, want: force ? 0 : plan(), leg: r.leg.k, v: 4 }; if (force === 'curve') st.want = plan(); k = force || choose(); B.slot = 0;
     STEP[k](); var s = st, e = s.exit, isT = !!RTRACK[k];
+    var ch = Math.cos(r.h), sh = Math.sin(r.h), fr = frameM([ch, 0, sh], YA, [-sh, 0, ch], r.p), out = pointGrid(), all = pointGrid(), others = pointGrid(), trk = [], pipes = [], cross = 0;
+    // where the ball goes, here and in the steps around: no pipe may cut through it
+    movers.forEach(function (m) { if (!m.isBall) return; var l = null; for (var t = Math.max(0, m.from || 0), z = Math.min(s.dur, m.to == null ? 1e9 : m.to, 14); t < z; t += 0.02) { var M = m.fn(t), p = [M[12], M[13], M[14]]; if (m.hide || (l && vdist(p, l) < 0.4)) continue; l = p; trk.push(p); out.add(p); all.add(p); } });
+    cells.forEach(function (c) { (c.trk || []).forEach(function (w) { var p = home(w); if (vlen(p) < 70) { all.add(p); if (vlen(p) > 2.5) others.add(p); if (vlen(p) > 2.5 && out.near(p, 0.95)) cross++; } }); (c.pipes || []).forEach(function (q) { var p = home(q); if (vlen(p) > 2.5 && out.near(p, q[3] + 0.5)) cross++; }); });
+    function home(w) { var x = w[0] - r.p[0], z = w[2] - r.p[2]; return [x * ch + z * sh, w[1] - r.p[1], z * ch - x * sh]; }
+    function inWay(P, R, from, d) { var n = 0; P.forEach(function (p) { if ((!from || vdist(p, from) > d) && all.near(p, R)) n++; }); return n; }
+    function keepPipe(P, rad) { P.forEach(function (p) { var w = ap(fr, p); w.push(rad); pipes.push(w); }); }
     var y0 = -4.6, De = [Math.cos(s.turn), 0, Math.sin(s.turn)]; function back(d, h) { return [e[0] - De[0] * d, y0 + h, e[2] - De[2] * d]; }
     var cp = s.cp || (s.drop ? [[0, y0, 0], [0.8, y0 - 0.5, 0], [1.2, y0 + e[1] * 0.6, 0], [2.6, y0 + e[1], 0], back(4, e[1])] : e[1] > 2 ? [[0, y0, 0], [e[0] * 0.4, y0, e[2] * 0.3], back(4, 0.2), back(2, e[1] * 0.55)] : [[0, y0, 0], [e[0] * 0.33, y0 + e[1] * 0.2, 0], back(4, e[1] * 0.85)]);
-    cp.push([e[0], y0 + e[1], e[2]]); var tr = resample(catmull(cp, 12), 0.4); tr.push(cp[cp.length - 1]);
+    var end = [e[0], y0 + e[1], e[2]]; function run(q) { var t = resample(catmull(q.concat([end]), 12), 0.4); t.push(end); return t; }
+    var tr = run(cp), bad = inWay(tr, 1.3);
+    if (bad) (function () {   // the big pipe would cross the track: try other ways up or down
+      var solid = new Set(), Ne = [-De[2], 0, De[0]], bs = 1e9, L = [], D = e[1]; function sk(p) { return Math.round(p[0]) + ',' + Math.round(p[1]) + ',' + Math.round(p[2]); }
+      B.chunks.forEach(function (c) { for (var j = 0; j < c.v.length; j += 27) solid.add(sk([c.v[j], c.v[j + 1], c.v[j + 2]])); });
+      [0, -2, 2, -4, 4, -6.5, 6.5, -9, 9].forEach(function (z) {
+        if (D < 0) [0.3, 1.5, 3, 5, e[0] * 0.5, e[0]].forEach(function (x) { L.push([[0, y0, 0], [x * 0.5, y0 - 0.4, z * 0.5], [x, y0 + D * 0.3, z], [x, y0 + D * 0.75, z], [mix3([x, 0, z], e, 0.3)[0], y0 + D, mix3([x, 0, z], e, 0.3)[2]], back(3, D)]); });
+        [-2, -4, -6.5, -9, 1].forEach(function (x) { var C = vadd(vmad(vmad(e, De, x), Ne, z), [0, -D, 0]); L.push([[0, y0, 0], [C[0] * 0.5, y0, C[2] * 0.5], [C[0], y0 + D * 0.15, C[2]], [C[0], y0 + D * 0.75, C[2]], [mix3(C, e, 0.45)[0], y0 + D * 0.98, mix3(C, e, 0.45)[2]]]); });
+      });
+      L.forEach(function (q) { var t = run(q), n = inWay(t, 1.3), sc = n * 10 + t.length * 0.03; if (sc >= bs) return; t.forEach(function (p) { if (solid.has(sk(p))) sc += 0.6; }); if (sc < bs) { bs = sc; tr = t; bad = n; } });
+    })();
+    cross += bad; keepPipe(tr, 0.6);
     withSlot(r.pipe, function () { tube(B, tr, function () { return 0.6; }, { seg: 14 }); }); withSlot(3, function () { for (var i = 0; i < tr.length - 1; i += 16) { var T = vnorm(vsub(tr[i + 1], tr[i])); lathe(B, vmad(tr[i], T, -0.2), T, [{ len: 0.4, r0: 0.78, r1: 0.78 }], 0, 16); } });
     function near(p) { var b = tr[0], d = 1e9; tr.forEach(function (q) { var h = Math.hypot(q[0] - p[0], q[2] - p[2]) + Math.max(0, q[1] - p[1] + 1) * 4; if (h < d) { d = h; b = q; } }); return b; }
-    function toTrunk(p, d, rad, sl) {   // a pipe from p, leaving along d, into the big pipe
-      var q = near(p), low = Math.min(q[1] + 1.2, p[1] - 0.4), flat = Math.hypot(q[0] - p[0], q[2] - p[2]);
-      withSlot(sl, function () { tube(B, resample(catmull(flat < 0.7 ? [p, mix3(p, q, 0.5), q] : [p, vmad(p, d, 1.1), [p[0] + (d[0] || 0) * 1.4, (p[1] + low) / 2, p[2] + (d[2] || 0) * 1.4], [mix3(p, q, 0.25)[0], low, mix3(p, q, 0.25)[2]], q], 8), 0.25), function () { return rad; }, { seg: 8 }); });
+    function toTrunk(p, d, rad, sl, extra) {   // a pipe from p, leaving along d, into the big pipe, round the track if need be; false: an extra that found no way
+      var R0 = rad + 0.62, skip = d[1] < -0.9 ? 1.1 : 0.4; function way(q, o) {
+        var low = Math.min(q[1] + 1.2, p[1] - 0.4), flat = Math.hypot(q[0] - p[0], q[2] - p[2]);
+        return catmull(o ? [p, vadd(vmad(p, d, 0.8), vmul(o, 0.35)), vadd(mix3(p, q, 0.35), o), vadd(mix3(p, q, 0.72), vmul(o, 0.8)), q] : flat < 0.7 ? [p, mix3(p, q, 0.5), q] : [p, vmad(p, d, 1.1), [p[0] + (d[0] || 0) * 1.4, (p[1] + low) / 2, p[2] + (d[2] || 0) * 1.4], [mix3(p, q, 0.25)[0], low, mix3(p, q, 0.25)[2]], q], 8);
+      }
+      var P = resample(way(near(p)), 0.25), n = inWay(P, R0, p, skip);
+      if (n) { var Q = tr.filter(function (q, i) { return i % 3 === 0 && q[1] < p[1] + 1; }).sort(function (a, b) { return vdist(a, p) - vdist(b, p); }).slice(0, 14);
+        Q.some(function (q) { return [0, 1.5, 3, 5].some(function (o) { for (var g = 0; g < (o ? 8 : 1); g++) { var W = resample(way(q, vmul(around(XA, ZA, g * Math.PI / 4), o)), 0.25), m = inWay(W, R0, p, skip); if (m < n) { n = m; P = W; } if (!n) return true; } return false; }); }); }
+      if (n && extra) return false; cross += n; keepPipe(P, rad);
+      withSlot(sl, function () { tube(B, P, function () { return rad; }, { seg: 8 }); }); return true;
     }
-    s.posts.forEach(function (p) { withSlot(st.trim, function () { lathe(B, vmad(p, YA, -0.2), YA, [{ len: 0.22, r0: 0.18, r1: 0.4 }], 0, 12); }); toTrunk(p, [0, -1, 0], 0.15, 1); });
-    var ch = Math.cos(r.h), sh = Math.sin(r.h), fr = frameM([ch, 0, sh], YA, [-sh, 0, ch], r.p);
+    s.posts.forEach(function (p) { withSlot(st.trim, function () { lathe(B, vmad(p, YA, -0.2), YA, [{ len: 0.22, r0: 0.17, r1: p.w || 0.4 }], 0, 12); }); toTrunk(p, [0, -1, 0], 0.15, 1); });
     function busy(c, d) { return [[0, 0, 0], [d, 0, 0], [-d, 0, 0], [0, d, 0], [0, -d, 0], [0, 0, d], [0, 0, -d], [0, -d - 3, 0]].some(function (q) { return voxAt(ap(fr, vadd(c, q))) >= 0; }); }
     // onlookers: devices on their own pipes behind the machine, and eyes on stalks that watch the ball
     s.hang.forEach(function (q) { occ.push({ p: q[0], r: q[1] }); });
     for (var i = 0, flat = Math.hypot(e[0], e[2]), nd = Math.round(S.rscene * flat / 9 + rnd(-0.4, 0.4)); i < nd && k !== 'start' && k !== 'finale'; i++) for (var t = 0; t < 8; t++) {
       var th = THEMES[areas[0].t], dk = wpick(chance(S.quirky) ? th.q : th.c), dr = DEV_R[dk], low = chance(0.35), c = [rnd(-1, Math.abs(s.turn) > 0.5 ? Math.max(1, e[0] * 0.3) : Math.max(1, e[0] - 5)), low ? Math.min(0, e[1]) - rnd(10, 15) : rnd(-3, 7) + e[1] * 0.5, low ? rnd(-9, 5) : -rnd(11, 19)];
-      if (occ.some(function (o) { return vdist(o.p, c) < (o.r + dr) * 0.8; }) || busy(c, dr)) continue; occ.push({ p: c, r: dr }); B.slot = ri(0, 5); curDev = { c: c, r: dr * 0.75, kind: dk, movers: [], id: i }; devs.push(curDev); DEV[dk](i, c); curDev = null; s.hang.push([c, dr]); break;
+      if (occ.some(function (o) { return vdist(o.p, c) < (o.r + dr) * 0.8; }) || busy(c, dr) || all.near(c, dr * 0.9 + 0.6)) continue; occ.push({ p: c, r: dr }); B.slot = ri(0, 5); curDev = { c: c, r: dr * 0.75, kind: dk, movers: [], id: i }; devs.push(curDev); DEV[dk](i, c); curDev = null; s.hang.push([c, dr]); break;
     }
     var free1 = ports; ports = []; s.hang.forEach(function (h) { var mine = free1.filter(function (p) { return vdist(p.p, h[0]) < h[1] * 1.3; }).sort(function (a, b) { return a.d[1] - b.d[1]; }).slice(0, 3); if (!mine.length) mine = [{ p: vadd(h[0], [0, -h[1] * 0.25, 0]), d: [0, -1, 0], r: 0.2 }]; mine.forEach(function (p, j) { toTrunk(p.p, p.d, clamp(p.r * 0.8, 0.12, 0.4), j ? 6 : ri(0, 5)); }); });
-    if (isT && !RCOIL[k] && chance(0.6)) for (i = 0; i < ri(1, 3); i++) { var ec = [e[0] * rnd(0.2, 0.9), Math.max(0, e[1]) + rnd(0.4, 2.2), e[2] * 0.5 - rnd(2.6, 4.2)], er = rnd(0.4, 0.75); withSlot(PINK, function () { toTrunk(vadd(ec, [0, -er * 0.8, 0]), [0, -1, 0], 0.13, pick([LEAF, PINK, 6])); }); addEye({ c: ec, r: er, look: [0, 0, 1], rest: [0, 0, 1], seed: rnd(100) }); }
-    if (chance(0.5) && !RCOIL[k] && k !== 'start' && k !== 'finale') { var lp = [e[0] * 0.5, Math.max(0, e[1]) + 3.4, -2.3]; lamp(lp); toTrunk(vadd(lp, [0, -0.3, 0]), [0, -1, 0], 0.08, 1); }
+    if (isT && !RCOIL[k] && chance(0.6)) for (i = 0; i < ri(1, 3); i++) { var ec = [e[0] * rnd(0.2, 0.9), Math.max(0, e[1]) + rnd(0.4, 2.2), e[2] * 0.5 - rnd(2.6, 4.2)], er = rnd(0.4, 0.75); if (all.near(ec, er + 0.7) || !toTrunk(vadd(ec, [0, -er * 0.8, 0]), [0, -1, 0], 0.13, pick([LEAF, PINK, 6]), true)) continue; addEye({ c: ec, r: er, look: [0, 0, 1], rest: [0, 0, 1], seed: rnd(100) }); }
+    if (chance(0.5) && !RCOIL[k] && k !== 'start' && k !== 'finale') { var lp = [e[0] * 0.5, Math.max(0, e[1]) + 3.4, -2.3]; if (!all.near(lp, 1) && toTrunk(vadd(lp, [0, -0.3, 0]), [0, -1, 0], 0.08, 1, true)) lamp(lp); }
     // where it stands, in blocks of 3, and how many of them are taken
     var vox = new Set(), hits = 0; function mark(p) { p = ap(fr, p); vox.add(voxKey(p[0], p[1], p[2])); }
-    [B, GB].concat(movers.map(function (m) { return m.shared || k === 'start' ? null : m; })).forEach(function (b) { if (!b) return; var m = b.b ? b : null, M = m && m.type === 'fn' ? m.fn(0) : IDENT; (m ? m.b : b).chunks.forEach(function (c) { for (var j = 0; j < c.v.length; j += 45) mark(m ? ap(M, [c.v[j], c.v[j + 1], c.v[j + 2]]) : [c.v[j], c.v[j + 1], c.v[j + 2]]); }); });
+    [B, GB].concat(movers.map(function (m) { return m.shared || m.isBall || k === 'start' ? null : m; })).forEach(function (b) { if (!b) return; var m = b.b ? b : null, M = m && m.type === 'fn' ? m.fn(0) : IDENT; (m ? m.b : b).chunks.forEach(function (c) { for (var j = 0; j < c.v.length; j += 45) { var p = [c.v[j], c.v[j + 1], c.v[j + 2]]; if (m) p = ap(M, p); mark(p); if (others.near(p, 0.45)) cross++; } }); });
     if (s.dur < 1e6) s.foc.forEach(function (q, i) { var f = q[1], a = Math.max(0, q[0]), z = i + 1 < s.foc.length ? s.foc[i + 1][0] : s.dur; if (Array.isArray(f)) return; for (var u = 0; u <= 16; u++) { var t = a + (z - a) * u / 16; mark(f.at ? f.at(t) : f(t)); } });
     vox.forEach(function (key) { var v = r.vox.get(key); if (v === undefined) return; if (v < r.n - 1) hits++; else { var y = key % 2e3, g = (key - y) / 2e3, z = g % 4e5, x = (g - z) / 4e5, d = vdist([(x - 2e5) * 3, (y - 1e3) * 3, (z - 2e5) * 3], r.p); if (d > 11) hits += 0.5; } });
-    var out = { k: k, s: s, e: e, isT: isT, fr: fr, vox: vox, hits: hits, B: B, GB: GB, movers: movers, eyes: eyes, devs: devs, lights: lights, emitters: emitters }; st = null; return out;
+    hits += Math.min(cross, 40) * 6;
+    var made = { trk: trk.map(function (p) { return ap(fr, p); }), pipes: pipes, k: k, s: s, e: e, isT: isT, fr: fr, vox: vox, hits: hits, B: B, GB: GB, movers: movers, eyes: eyes, devs: devs, lights: lights, emitters: emitters }; st = null; return made;
   }
   function placeStep(q) {   // put it in the world
     var r = rube, k = q.k, s = q.s, e = q.e, isT = q.isT, B = q.B, GB = q.GB, movers = q.movers, eyes = q.eyes, devs = q.devs, lights = q.lights, emitters = q.emitters, cell = { rube: true, i: 0, j: 0, off: r.p.slice(), fr: q.fr, tris: B.tris() + GB.tris(), marbles: [], swims: [], paths: [], cols: [], movers: movers, eyes: eyes, devs: devs, flows: [], crawlers: [], lights: lights, emitters: emitters, plugs: [] };
@@ -3520,7 +3550,7 @@
     movers.forEach(function (m) { if (m.shared) m.mesh = m.shared; else { cell.tris += m.b.tris(); m.mesh = upload(m.b); } m.b = null; m.mat = cell.fr; if (m.hide === undefined) m.hide = false; });
     eyes.forEach(function (q) { q.c = toW(cell, q.c); q.rest = dirW(cell, q.rest || ZA); q.look = q.rest.slice(); }); devs.forEach(function (d) { d.c = toW(cell, d.c); }); lights.forEach(function (l) { l.p = toW(cell, l.p); }); emitters.forEach(function (m) { m.p = toW(cell, m.p); m.d = dirW(cell, m.d); });
     s.ev.sort(function (a, b) { return a.t - b.t; }); s.foc.sort(function (a, b) { return a[0] - b[0]; });
-    cell.kind = k; cell.name = s.name || RNAME[k]; cell.ev = s.ev; cell.evI = 0; cell.foc = s.foc; cell.dur = s.dur; cell.wide = s.wide; cell.no = r.n; cell.t = -1; cell.mid = toW(cell, mix3([0, 0, 0], e, 0.5)); cell.rad = vlen(e) / 2 + 16; cell.heading = r.h; cell.leg = r.leg.k; cell.vox = q.vox; q.vox.forEach(function (key) { r.vox.set(key, r.n); });
+    cell.kind = k; cell.name = s.name || RNAME[k]; cell.ev = s.ev; cell.evI = 0; cell.foc = s.foc; cell.dur = s.dur; cell.wide = s.wide; cell.no = r.n; cell.t = -1; cell.mid = toW(cell, mix3([0, 0, 0], e, 0.5)); cell.rad = vlen(e) / 2 + 16; cell.heading = r.h; cell.leg = r.leg.k; cell.vox = q.vox; cell.trk = q.trk; cell.pipes = q.pipes; q.vox.forEach(function (key) { r.vox.set(key, r.n); });
     r.p = toW(cell, e); r.h += s.turn; r.v = clamp(s.v, 2.5, 8); r.ball = s.outB; r.n++; r.lastTrack = isT; r.hist.push(k); if (r.hist.length > 7) r.hist.shift();
     cell.after = { p: r.p.slice(), h: r.h, v: r.v, ball: r.ball, n: r.n, lastTrack: r.lastTrack, hist: r.hist.slice(), gags: r.gags.slice(), leg: { k: r.leg.k, y: r.leg.y, n: r.leg.n, spin: r.leg.spin } }; cells.push(cell); return cell;
   }
