@@ -38,6 +38,7 @@ Built with WebGL1 and no libraries, on snicker-kit (desktop palettes and phone t
 
 ## Changelog
 
+- **2.12.1** — Fix: in the **Rube Goldberg** machine, pipes and posts no longer cut through the track the ball rolls along; they now go around it. Existing seeds build slightly different contraptions.
 - **2.12.0** — **Simple, My setup and Full**: a plain view with a handful of buttons, one you put together yourself, and everything. New: **Worlds** shows 36 worlds as pictures, **More looks** shows the place you are in with eight other materials and lights, and **Surprise me** builds something brand-new. The **Shelf** button sends the view to your other apps.
 - **2.11.0** — The **Rube Goldberg** machine now travels in every direction: it climbs, plunges, spirals and doubles back over itself, and the camera picks a fresh angle for each step. There are ten new machines (a barber's pole, a giant record player, a juggling octopus, a flying saucer, a pirate ship, a tuba, a domino staircase, an umbrella drop, trapdoors and zigzag chutes) and three new tracks: a coaster drop, a chain lift and a tube that sucks the ball upwards. **Twists & climbs** sets how wild the route gets.
 - **2.10.1** — Fix: on long runs, clocks, drums, dishes and other objects no longer flicker or show dark patches, however far the contraption or the endless world goes. The ball also no longer pokes through the side of the teacup as it pours.
